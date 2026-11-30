@@ -132,11 +132,26 @@ await withScratch('paged-viewer', async (scratch) => {
     await openDocument(page, pptxPath)
     const slides = page.getByTestId('powerpoint-viewer')
     const failure = page.getByTestId('viewer-error').or(page.getByTestId('pdf-error'))
+    const openExternally = page.getByRole('button', { name: 'Open in Default Application', exact: true })
     await slides.or(failure).waitFor({ timeout: 55_000 })
-    if (await failure.isVisible()) {
+    if (process.platform !== 'darwin') {
+      await failure.waitFor()
+      assert.equal(await failure.textContent(), 'Sandboxed PowerPoint conversion is currently available on macOS. Use Open in Default Application.')
+      assert.ok(!options['require-powerpoint'], 'A built-in PowerPoint preview was required on an unsupported host.')
+      assert.equal(await slides.count(), 0, 'Unsupported hosts must not expose the built-in slide viewer.')
+      await app.evaluate(({ shell }) => {
+        shell.openPath = async (path) => {
+          globalThis.ionTestExternalPresentation = path
+          return ''
+        }
+      })
+      await openExternally.click()
+      assert.equal(await app.evaluate(() => globalThis.ionTestExternalPresentation), pptxPath)
+      console.log('PASS Windows PowerPoint fallback opens the authorized source in the default application')
+    } else if (await failure.isVisible()) {
       assert.match(await failure.textContent(), /Install a current LibreOffice for macOS/)
       assert.ok(!options['require-powerpoint'], 'LibreOffice was required but unavailable.')
-      await page.getByRole('button', { name: 'Open in Default Application' }).waitFor()
+      await openExternally.waitFor()
       console.log('PASS missing LibreOffice displays setup and external-viewing fallback')
     } else {
       const slideCanvas = slides.locator('.pdf-slide-stage [data-rendered="true"] canvas')
