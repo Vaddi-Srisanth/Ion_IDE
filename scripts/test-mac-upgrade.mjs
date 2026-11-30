@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -128,8 +128,21 @@ await withScratch('ion-mac-upgrade', async scratch => {
     const helperResult = await Promise.race([helperClosed, sleep(120_000).then(() => { throw new Error('In-place upgrade helper timed out.') })])
     assert.equal(helperResult[0], 0, stderr)
     assert.equal(await plistVersion(target), release.version)
-    await waitFor(async () => Boolean(await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')),
-      'The updated application did not restart with the preserved profile.')
+    const portFile = join(profile, 'DevToolsActivePort')
+    try {
+      await waitFor(async () => Boolean(await readFile(portFile, 'utf8').catch(() => '')),
+        'The updated application did not restart with the preserved profile.')
+    } catch (error) {
+      const receipt = JSON.parse(await readFile(join(profile, 'updates/result.json'), 'utf8').catch(() => 'null'))
+      const processes = (await run('/bin/ps', ['-axo', 'pid=,command='])).stdout.split('\n')
+        .filter(line => line.includes(join(target, 'Contents/MacOS/Ion IDE')))
+        .map(line => line.replaceAll(scratch, '<scratch>').trim())
+      const entries = await readdir(profile)
+      console.error('MAC-UPGRADE-RESTART-DIAGNOSTIC ' + JSON.stringify({ receipt,
+        targetVersion: await plistVersion(target), portFilePresent: await lstat(portFile).then(() => true, () => false),
+        profileEntries: entries, matchingProcesses: processes, helperStdout: stdout.trim(), helperStderr: stderr.trim() }))
+      throw error
+    }
     const port = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10_000 })
     const page = browser.contexts()[0].pages()[0]
