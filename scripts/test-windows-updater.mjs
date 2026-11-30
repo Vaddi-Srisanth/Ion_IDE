@@ -345,12 +345,13 @@ try {
   await writeFile(`${setup}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n')
   // Prefer the actual previous release to prove an upgrade, not just a reinstall.
   const initial = process.env.ION_PREVIOUS_WINDOWS_INSTALLER ? resolve(process.env.ION_PREVIOUS_WINDOWS_INSTALLER) : installer
+  const initialVersion = process.env.ION_PREVIOUS_WINDOWS_VERSION ?? '0.9.6'
   await execute(initial, ['/S'], quiet)
   await writeFile(join(root, 'App', 'unowned-test-file.txt'), 'Preserve this file')
   child = spawn(target, [`--user-data-dir=${profile}`, '--remote-debugging-port=0'], { stdio: 'ignore', windowsHide: true })
   const page = await connect()
   assert.equal((await page.evaluate(() => window.ion.updates.status())).current,
-    process.env.ION_PREVIOUS_WINDOWS_INSTALLER ? '0.9.6' : version)
+    process.env.ION_PREVIOUS_WINDOWS_INSTALLER ? initialVersion : version)
   console.log('PASS real installed Ion starts with a separate Unicode test profile.')
 
   phase = 'security-rejections'
