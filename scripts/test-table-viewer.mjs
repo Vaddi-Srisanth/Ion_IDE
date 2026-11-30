@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { access, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { build } from 'esbuild'
 import { artifact, atPath, close, createProject, editorShows, launch, openFolder, openFromExplorer, sleep,
   stubDialogs, withScratch } from './desktop-harness.mjs'
@@ -15,7 +13,6 @@ const fixture = await build({
 const { quotedCsv, largeCsv, workbookFixture } = await import(
   'data:text/javascript;base64,' + Buffer.from(fixture.outputFiles[0].text).toString('base64')
 )
-const execute = promisify(execFile)
 
 async function openDocument(page, path, format) {
   await atPath(page, 'explorer-entry', path).click()
@@ -23,11 +20,6 @@ async function openDocument(page, path, format) {
   const viewer = page.locator('[data-testid="document-viewer"][data-format="' + format + '"]')
   await viewer.waitFor()
   return viewer
-}
-
-async function workbookSnapshot(pid) {
-  const { stdout } = await execute('/usr/sbin/lsof', ['-nP', '-p', String(pid), '-Fn'])
-  return stdout.split('\n').find((line) => line.startsWith('n') && /\/ion-preview-[^/]+\/input\.xlsx$/.test(line))?.slice(1)
 }
 
 async function waitForCleanup(file) {
@@ -57,11 +49,17 @@ await withScratch('table-viewers', async (scratch) => {
   const session = await launch(target, join(scratch, 'profile'))
   const { app, page } = session
   try {
+    const snapshots = join(scratch, 'preview-snapshots')
+    await mkdir(snapshots)
     await app.context().setOffline(true)
     await stubDialogs(app, { folder: project.directory })
-    await app.evaluate(({ shell }) => {
-      shell.openPath = async (path) => { globalThis.ionLastExternalDocument = path; return '' }
-    })
+    await app.evaluate(({ shell }, directory) => {
+      // Keep the real viewer's snapshots inside this test's disposable directory.
+      process.env.TMPDIR = process.env.TEMP = process.env.TMP = directory
+      globalThis.ionLastExternalDocument = new Promise((resolve) => {
+        shell.openPath = async (path) => { resolve(path); return '' }
+      })
+    }, snapshots)
     await openFolder(page, project)
     await openFromExplorer(page, project.program, '#include')
     const editorHost = page.locator('[data-testid="editor"] .monaco-host')
@@ -133,8 +131,11 @@ await withScratch('table-viewers', async (scratch) => {
     await workbookViewer.getByRole('button', { name: 'Go to cell' }).click()
     await workbookGrid.getByText('99', { exact: true }).waitFor()
     await workbookViewer.getByText('Showing AC410.', { exact: true }).waitFor()
-    const snapshot = await workbookSnapshot(session.pid)
-    assert.ok(snapshot, 'The workbook parser owns a private snapshot while the preview is visible.')
+    const snapshotFolders = (await readdir(snapshots, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith('ion-preview-'))
+    assert.equal(snapshotFolders.length, 1, 'The workbook parser owns one private snapshot.')
+    const snapshot = join(snapshots, snapshotFolders[0].name)
+    assert.deepEqual(await readFile(join(snapshot, 'input.xlsx')), workbook)
     await atPath(page, 'close-tab', xlsx).click()
     await workbookViewer.waitFor({ state: 'detached' })
     await waitForCleanup(snapshot)

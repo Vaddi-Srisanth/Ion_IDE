@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { createWriteStream } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { parseArgs, promisify } from 'node:util'
+import { join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { parseArgs } from 'node:util'
 import { crc32, deflateSync } from 'node:zlib'
+import { ZipFile } from 'yazl'
 import { artifact, atPath, close, createProject, editorShows, launch, openFolder, openFromExplorer, stubDialogs, withScratch } from './desktop-harness.mjs'
 
 const { values: { target: targetPath } } = parseArgs({ options: { target: { type: 'string', default: 'dist' } } })
 const target = await artifact(targetPath)
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
 assert.ok(!target.path.endsWith('.app'), 'Use the production build directory for native dialog stubbing.')
-const execute = promisify(execFile)
 const word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const drawing = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 const layout = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
@@ -55,7 +56,7 @@ function sampleDiagram() {
   ])
 }
 
-async function createWordFile(directory, path) {
+async function createWordFile(path) {
   const sections = Array.from({ length: 72 }, (_, index) => paragraph(`Study paragraph ${index + 1}`)).join('')
   const files = {
     '[Content_Types].xml': `<Types xmlns="${contentTypes}">
@@ -97,19 +98,18 @@ async function createWordFile(directory, path) {
     </w:document>`,
     'word/media/study-diagram.png': sampleDiagram(),
   }
-  await Promise.all(Object.entries(files).map(async ([name, data]) => {
-    const file = join(directory, name)
-    await mkdir(dirname(file), { recursive: true })
-    await writeFile(file, data)
-  }))
-  await execute('/usr/bin/zip', ['-q', path, ...Object.keys(files)], { cwd: directory })
+  const zip = new ZipFile()
+  for (const [name, data] of Object.entries(files)) zip.addBuffer(Buffer.from(data), name)
+  const written = pipeline(zip.outputStream, createWriteStream(path, { flags: 'wx' }))
+  zip.end()
+  await written
 }
 
 await withScratch('word-viewer', async (scratch) => {
   const project = await createProject(join(scratch, 'project'), { fileCount: 0 })
   const document = join(project.directory, 'Study notes.docx')
   const broken = join(project.directory, 'Damaged.docx')
-  await createWordFile(join(scratch, 'office-parts'), document)
+  await createWordFile(document)
   await writeFile(project.program, '#include <stdio.h>\nint main(void) {\n    puts("viewer-fold-marker");\n    return 0;\n}\n')
   await writeFile(broken, 'this is not a ZIP package')
   const before = await readFile(document)
@@ -129,7 +129,7 @@ await withScratch('word-viewer', async (scratch) => {
     await editor.locator('.codicon-folding-expanded').first().click()
     await editor.locator('.codicon-folding-collapsed').first().waitFor({ state: 'visible' })
     await editor.locator('.view-line').first().click({ position: { x: 80, y: 8 } })
-    await page.keyboard.press('Meta+ArrowRight')
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
     await page.keyboard.insertText(' // preview-undo-marker')
     await editorShows(page, 'preview-undo-marker')
     for (let index = 0; index < 4; index++) await page.keyboard.press('Shift+ArrowLeft')
