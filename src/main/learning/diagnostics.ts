@@ -393,6 +393,30 @@ function normalizeConptyPythonNameErrorDecoration(output: string): string {
   return before + '\r\n          ' + match[1] + '\r\nNameError:' + after
 }
 
+function normalizeConptyPythonNameErrorRedraw(output: string): string {
+  if (output.length > 64 * 1024) return output
+  // ConPTY may repaint the same traceback as it tears down. Accept only the
+  // observed shutdown frame and require the visible rows on both sides to match.
+  const cursor = '\x1b[7;1H'
+  const boundary = cursor + '\x1b[?25l\x1b[?9001l\x1b[?1004l\x1b[m\n\x1b[H'
+  const split = output.indexOf(boundary)
+  if (split === -1) return output
+  if ((output.match(/\x1b/g)?.length ?? 0) > 256) return output
+  const rows = output.slice(split + boundary.length).split('\r\n')
+  if (rows.length !== 5 || rows[4] !== '\x1b[K\x1b[?25h') return output
+  const frame = /^(  File \x1b\[35m"[^"\x00-\x1f\x7f-\x9f]+"\x1b\[m, line \x1b\[35m\d+\x1b\[m, in \x1b\[35m<module>)\x1b\[K\x1b\[m$/.exec(rows[0])?.[1]
+  const sourceLine = /^( {4}.+)\x1b\[K\x1b\[m$/.exec(rows[1])?.[1]
+  const caret = /^\x1b\[10X\x1b\[31m\x1b\[1m\x1b\[10C(\^+)\x1b\[m\x1b\[K\x1b\[35m\x1b\[1m$/.exec(rows[2])?.[1]
+  const message = /^(NameError\x1b\[m: \x1b\[35mname '[a-z_]\w*' is not defined)\x1b\[m$/.exec(rows[3])?.[1]
+  if (!frame || !sourceLine || !caret || !message || /[\x00-\x1f\x7f-\x9f]/.test(sourceLine.replace(/\x1b\[[0-9;]*m/g, ''))) return output
+  // A window title can be emitted immediately before the traceback frame.
+  const first = output.slice(0, split).replace(/\x1b\]0;[^\x00-\x1f\x7f-\x9f]*(?:\x07|\x1b\\)/g, '')
+  const text = runtimeClassificationText(normalizeConptyPythonNameErrorDecoration(first + cursor))
+  const duplicate = ['Traceback (most recent call last):', frame, sourceLine, '          ' + caret, message]
+    .map(stripVTControlCharacters).join('\r\n')
+  return text === duplicate ? text : output
+}
+
 function runtimeClassificationText(output: string): string | undefined {
   if (output.length > 64 * 1024) return
   const control = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\]0;[^\x00-\x1f\x7f-\x9f]*(?:\x07|\x1b\\))/y
@@ -439,7 +463,8 @@ function runtimeDiagnostic(result: RunResult, language: RunLanguage, compiler: C
   } else if (source && result.exitCode === 1 && result.outputComplete !== false && output
     && (compiler === 'javac' || compiler === 'python' || compiler === 'node')) {
     const classifierInput = compiler === 'python'
-      ? normalizeConptyPythonNameErrorDecoration(removeConptyPythonCursorEcho(rawOutput)).replace(/\x1b\[[0-9;]*m/g, '')
+      ? normalizeConptyPythonNameErrorDecoration(removeConptyPythonCursorEcho(normalizeConptyPythonNameErrorRedraw(rawOutput)))
+        .replace(/\x1b\[[0-9;]*m/g, '')
       : output
     const classifiedOutput = runtimeClassificationText(classifierInput)
     if (classifiedOutput) {

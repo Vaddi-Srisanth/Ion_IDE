@@ -131,6 +131,31 @@ test('Python 3.14 colored Windows NameError formatting is normalized only in the
   assert.equal(executed.programOutput, colored)
 })
 
+test('a matching ConPTY redraw of a colored Python traceback preserves its diagnosis', () => {
+  const frame = '  File \x1b[35m"' + conptyPath + '"\x1b[m, line \x1b[35m1\x1b[m, in \x1b[35m<module>'
+  const source = '    print(\x1b[31m\x1b[1mundefined_study_value\x1b[m)'
+  const caret = '\x1b[10X\x1b[31m\x1b[1m\x1b[10C^^^^^^^^^^^^^^^^^^^^^'
+  const error = "NameError\x1b[m: \x1b[35mname 'undefined_study_value' is not defined"
+  const first = '\x1b[?9001h\x1b[?1004h\x1b[?25l\x1b[2J\x1b[m\x1b[HTraceback (most recent call last):\r\n'
+    + '\x1b]0;C:\\Fixture\\python.exe\x07' + frame + '\x1b[m\r\n' + source + '\r\n' + caret + '\x1b[35m\r\n' + error
+  const boundary = '\x1b[7;1H\x1b[?25l\x1b[?9001l\x1b[?1004l\x1b[m\n\x1b[H'
+  const repaint = frame + '\x1b[K\x1b[m\r\n' + source + '\x1b[K\x1b[m\r\n' + caret
+    + '\x1b[m\x1b[K\x1b[35m\x1b[1m\r\n' + error + '\x1b[m\r\n\x1b[K\x1b[?25h'
+  const output = first + boundary + repaint
+  const [diagnostic] = diagnose(conptyResult(output), 'python', conptyPath)
+  assert.equal(diagnostic.category, 'python-undefined-name')
+  assert.equal(diagnostic.confidence, 'high')
+  assert.deepEqual(diagnostic.location, { file: conptyPath, line: 1 })
+  assert.ok(diagnostic.raw.includes('\x1b[7;1H') && diagnostic.raw.includes('\x1b[K'))
+
+  for (const altered of [repaint.replace('line \x1b[35m1', 'line \x1b[35m2'),
+    repaint.replace('undefined_study_value', 'another_value'), repaint.replace('\x1b[10C', '\x1b[11C'),
+    repaint.replace('print(', 'print(\x1b[2J'), repaint + '\x1b[2J', repaint.replace('print(', 'print(' + '\x1b[m'.repeat(257))]) {
+    assert.equal(diagnose(conptyResult(first + boundary + altered), 'python', conptyPath)[0].category, 'unclassified-runtime')
+  }
+  assert.equal(diagnose(conptyResult(output), 'python', 'C:\\other.py')[0].category, 'unclassified-runtime')
+})
+
 test('a final ConPTY cursor echo cannot hide or replace the Python diagnostic', () => {
   const output = conptyPrefix + pythonTrace + '\x1b[6;54Hd\r\n' + conptySuffix
   const executed = conptyResult(output)
