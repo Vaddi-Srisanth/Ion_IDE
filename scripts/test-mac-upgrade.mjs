@@ -144,7 +144,13 @@ await withScratch('ion-mac-upgrade', async scratch => {
     const restartedPid = Number(restarted[1])
     assert.match(restarted[2], /Ion IDE/)
     process.kill(restartedPid, 'SIGTERM')
-    await waitFor(async () => !(await run('/bin/ps', ['-p', String(restartedPid), '-o', 'pid='])).stdout.trim(),
+    await waitFor(async () => {
+      try { return !(await run('/bin/ps', ['-p', String(restartedPid), '-o', 'pid='])).stdout.trim() }
+      catch (error) {
+        if (error.code === 1) return true
+        throw error
+      }
+    },
       'The updater-launched scratch app did not quit cleanly.')
 
     // The real updater intentionally does not enable remote debugging. Once
