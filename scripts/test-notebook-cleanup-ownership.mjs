@@ -28,7 +28,7 @@ const report = { timestamp: new Date().toISOString(), platform: process.platform
   source: relative(root, sourcePath), sourceSha256: createHash('sha256').update(source).digest('hex'),
   injection: 'TEST ONLY: spawn targets a fixed harmless Node broker and supervisor acknowledgement is injected. Actual child shutdown and service lifecycle remain real.',
   nativeWindowsJobVerification: false, cases: [], forcedTeardownCount: 0 }
-const output = resolve(values.output ?? `remediation/notebook-cleanup-ownership-${values['expect-vulnerable'] ? 'before' : 'after'}.json`)
+const output = resolve(values.output ?? `performance-results/notebook-cleanup-ownership-${values['expect-vulnerable'] ? 'before' : 'after'}.json`)
 let completed = false
 const began = performance.now()
 

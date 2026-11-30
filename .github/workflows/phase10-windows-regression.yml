@@ -1,6 +1,12 @@
 name: Phase 10 Windows regression
 on:
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Run the full regression or the final resource and document journeys
+        type: choice
+        options: [full, resource-and-documents]
+        default: full
   push:
     branches: [codex/ion-phase-6-copilot]
     paths:
@@ -12,7 +18,7 @@ permissions:
   contents: read
 jobs:
   windows-regression:
-    name: Full Windows x64 regression without packaging
+    name: Windows x64 regression without packaging (${{ inputs.suite || 'full' }})
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -41,8 +47,14 @@ jobs:
           npm run typecheck
           npm run build
       - name: Run Phase 10 full regression chain
+        if: inputs.suite != 'resource-and-documents'
         env:
           ION_SHOW_TEST_WINDOWS: '0'
         run: npm run test:regression
+      - name: Verify resource cleanup and document journeys
+        if: inputs.suite == 'resource-and-documents'
+        env:
+          ION_SHOW_TEST_WINDOWS: '0'
+        run: npm run test:notebook-cleanup && npm run test:resources && npm run test:themes && npm run test:viewers && npm run test:large-editor && npm run test:notebooks && npm run test:markdown
       - name: Verify tracked files
         run: git diff --exit-code HEAD

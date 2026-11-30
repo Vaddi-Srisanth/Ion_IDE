@@ -3,9 +3,10 @@ import { once } from 'node:events'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  artifact, close, createProject, editorShows, launch, openFolder, openFromExplorer,
-  resourceSnapshot, sleep, stubDialogs, withScratch,
+  artifact, close, createProject, editorShows, eventually, launch, openFolder, openFromExplorer,
+  sleep, stubDialogs, withScratch,
 } from './desktop-harness.mjs'
+import { processTree } from './development-workflow-fixtures.mjs'
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -116,13 +117,14 @@ await withScratch('resource-lifecycle', async (scratch) => {
     console.log('PASS automatic approval, execution, panel deactivation, profile downgrade, and offline operation')
 
     const nativeWindow = await app.browserWindow(page)
+    assert.equal((await processTree(session)).rootAlive, true, 'identify the owned app before closing it')
     const exited = once(proc, 'exit')
     await nativeWindow.evaluate((window) => window.close()).catch(() => {})
     const state = await Promise.race([exited, sleep(8000, null, { ref: false })])
     assert.ok(state, 'closing the final Minimal window quits the app')
-    await sleep(350)
-    const after = await resourceSnapshot(session)
-    assert.deepEqual(after.processes, [], 'no owned process remains after close')
+    assert.deepEqual(state, [0, null], 'the app exits normally')
+    await eventually(async () => (await processTree(session)).members.length === 0,
+      'no owned process remains after close')
     console.log('PASS last-window cleanup drains the Minimal process tree')
   } finally {
     if (proc.exitCode === null && proc.signalCode === null) await close(session)
