@@ -1,0 +1,54 @@
+name: Phase 10 Windows notebook acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, codex/ion-phase-6-copilot]
+    paths:
+      - '.github/workflows/phase10-windows-notebook.yml'
+      - 'scripts/test-notebook.mjs'
+      - 'scripts/test-notebook-interrupt.py'
+      - 'src/main/notebooks/**'
+      - 'src/renderer/notebooks/**'
+      - 'src/renderer/**'
+      - 'package.json'
+      - 'package-lock.json'
+permissions:
+  contents: read
+jobs:
+  windows-notebook:
+    name: Offline notebook save and kernel lifecycle on Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.2
+          cache: npm
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Build the production desktop candidate
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout does not match the workflow source SHA.' }
+          npm ci
+          node node_modules/electron/install.js
+          npm run typecheck
+          npm run build
+      - name: Install the disposable offline notebook fixture
+        run: |
+          $python = (Get-Command python).Source
+          & $python -m pip install --disable-pip-version-check --only-binary=:all: ipykernel==6.31.0 jupyter_client==8.6.3 pandas==2.3.3 matplotlib==3.10.6
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ION_NOTEBOOK_PYTHON=$python" >> $env:GITHUB_ENV
+      - name: Verify Python interrupt and notebook persistence
+        env:
+          ION_SHOW_TEST_WINDOWS: '0'
+        run: |
+          & $env:ION_NOTEBOOK_PYTHON scripts/test-notebook-interrupt.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/test-notebook.mjs --edit --kernel-python $env:ION_NOTEBOOK_PYTHON
+      - name: Verify tracked files
+        run: git diff --exit-code HEAD

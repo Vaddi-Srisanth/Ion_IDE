@@ -408,6 +408,18 @@ function alive(pid) {
   catch (error) { if (error.code === 'ESRCH') return false; throw error }
 }
 
+async function hasSavedStreamOutput(path) {
+  let text
+  try { text = await readFile(path, 'utf8') }
+  catch (error) {
+    // Windows safely publishes replacement files with two native moves; retry
+    // while the old destination is retained under its recovery name.
+    if (error.code === 'ENOENT') return false
+    throw error
+  }
+  return JSON.parse(text).cells[0].outputs.some(({ output_type }) => output_type === 'stream')
+}
+
 const execute = promisify(execFile)
 if (values['kernel-python']) await withScratch('notebook-kernel', async (scratch) => {
   const python = values['kernel-python']
@@ -587,7 +599,7 @@ if (values['kernel-python']) await withScratch('notebook-kernel', async (scratch
     await atPath(page, 'tab', switchPath).locator('.tab-name').click()
     await notebookOutput(switching, 'Ion finished in the background').waitFor()
     await page.getByTestId('save-file').click()
-    await eventually(async () => JSON.parse(await readFile(switchPath, 'utf8')).cells[0].outputs.some(({ output_type }) => output_type === 'stream'),
+    await eventually(() => hasSavedStreamOutput(switchPath),
       'The background cell output should persist when saved.')
     await closeNotebook(page, switchPath)
     console.log('PASS a running notebook cell finishes while a normal source tab is active and keeps its output')
@@ -600,7 +612,7 @@ if (values['kernel-python']) await withScratch('notebook-kernel', async (scratch
     await notebookOutput(quit, 'Ion benchmark kernel is live').waitFor({ timeout: 30_000 })
     const quitPids = await kernelPids(session)
     await page.getByTestId('save-file').click()
-    await eventually(async () => JSON.parse(await readFile(quitPath, 'utf8')).cells[0].outputs.some(({ output_type }) => output_type === 'stream'),
+    await eventually(() => hasSavedStreamOutput(quitPath),
       'The final cell output should save before closing its tab.')
     await closeNotebook(page, quitPath)
     assert.ok(quitPids.length > 0 && quitPids.every(alive))
