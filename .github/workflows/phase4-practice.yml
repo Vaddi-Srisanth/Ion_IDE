@@ -35,6 +35,13 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.14.3'
+      - name: Configure MinGW-w64 GCC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gcc = 'C:\mingw64\bin'
+          if (!(Test-Path (Join-Path $gcc 'gcc.exe'))) { throw 'MinGW-w64 GCC is unavailable.' }
+          $gcc >> $env:GITHUB_PATH
       - name: Build the candidate
         id: build
         env:
@@ -49,9 +56,11 @@ jobs:
           npm run build
       - name: Verify judging, data safety and history restoration
         run: node scripts/test.mjs practice-submit practice-progress practice practice-catalog-data practice-judge-catalog practice-execute backup
-      - name: Verify the production Practice catalog on native paths
+      - name: Verify the production catalog and all five Local Submit toolchains
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: node scripts/test-practice-catalog.mjs --target dist
+        env:
+          ION_SHOW_TEST_WINDOWS: '0'
+        run: node scripts/test-practice-catalog.mjs --target dist --submit-all
       - name: Submit Python solutions and reopen a disposable profile
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:

@@ -6,6 +6,7 @@ import { artifact, close, editorShows, launch, stubDialogs, withScratch } from '
 
 const { values } = parseArgs({ options: {
   target: { type: 'string', default: 'dist' }, screenshots: { type: 'string' },
+  'submit-all': { type: 'boolean', default: false },
 } })
 const target = await artifact(values.target)
 const screenshots = values.screenshots ? resolve(values.screenshots) : null
@@ -21,6 +22,7 @@ const sources = {
 const extensions = { python: 'py', javascript: 'js', c: 'c', cpp: 'cpp', java: 'java' }
 const challenge = (page) => page.locator('[data-testid="practice-challenge"][data-challenge="minutes-to-clock"]')
 const readLibrary = (page) => page.evaluate(() => window.ion.practice.list())
+const readProblem = (page, id) => page.evaluate((problemId) => window.ion.practice.get(problemId), id)
 const replaceSource = async (page, content) => {
   const editor = page.getByTestId('editor').locator('.monaco-editor .view-line').first()
   await editor.click({ position: { x: 12, y: 7 } })
@@ -43,6 +45,7 @@ async function filters(page, language, topic = 'Basics') {
 await withScratch('practice-catalog', async (scratch) => {
   const profile = join(scratch, 'profile')
   const first = await launch(target, profile)
+  const submissions = new Map()
   let pythonId
   let pythonPath
   try {
@@ -92,7 +95,7 @@ await withScratch('practice-catalog', async (scratch) => {
       const list = await readLibrary(page)
       const item = list.problems.find((row) => row.title === 'Minutes to Clock' && row.language === language)
       assert.ok(item)
-      const problem = await page.evaluate((id) => window.ion.practice.get(id), item.id)
+      const problem = await readProblem(page, item.id)
       assert.equal(problem.attempts.length, 1)
       assert.ok(problem.samples.length >= 3)
       if (language === 'python') {
@@ -108,6 +111,23 @@ await withScratch('practice-catalog', async (scratch) => {
       assert.equal(withoutIndent(await readFile(activePath, 'utf8')), withoutIndent(source))
       if (language === 'python') await capture(page, 'sample-results')
       console.log(`PASS ${language} starter opens, saves and executes ${problem.samples.length} supplied test cases`)
+      if (values['submit-all']) {
+        const sampleRun = (await readProblem(page, item.id)).attempts[0].lastRun
+        await page.getByTestId('practice-submit').click()
+        const history = page.getByRole('region', { name: 'Local submission history' })
+        const accepted = history.getByRole('listitem').filter({ hasText: 'Accepted' })
+        await accepted.getByText('Matched the saved file at last check.').waitFor({ timeout: 90_000 })
+        const saved = (await readProblem(page, item.id)).attempts[0]
+        assert.deepEqual(saved.lastRun, sampleRun, 'Submission preserves the visible sample report.')
+        assert.equal(saved.submissions.length, 1)
+        const [verdict] = saved.submissions
+        assert.deepEqual(Object.keys(verdict).sort(), ['current', 'judgedAt', 'passed', 'runtimeMs', 'total', 'verdict'])
+        assert.deepEqual([verdict.verdict, verdict.passed, verdict.total, verdict.current], ['accepted', 6, 6, true])
+        assert.ok(verdict.judgedAt > 0 && verdict.runtimeMs >= 0)
+        assert.equal(await history.locator('pre,details').count(), 0, 'Private cases stay out of submission history.')
+        submissions.set(item.id, verdict)
+        console.log(`PASS ${language} Local Submit verifies all six private cases and returns only an aggregate verdict`)
+      }
     }
 
     await page.getByTestId('practice-browse-tab').click()
@@ -129,6 +149,9 @@ await withScratch('practice-catalog', async (scratch) => {
     const { page } = reopened
     await openPractice(page)
     await page.getByTestId('practice-saved-tab').click()
+    for (const [id, verdict] of submissions) {
+      assert.deepEqual((await readProblem(page, id)).attempts[0].submissions, [verdict])
+    }
     await page.getByTestId('practice-problem').selectOption(pythonId)
     await page.getByTestId('practice-results').getByText(/([1-9]) of \1 passed/).waitFor()
     await page.getByTestId('practice-open-attempt').click()

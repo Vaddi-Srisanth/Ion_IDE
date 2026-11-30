@@ -45,3 +45,9 @@ After the Phase 3 production build, `node scripts/test-practice-submit.mjs` and 
 ## Current branch native verification — 28 November 2026
 
 The current Phase 4 implementation passed the native matrix in [run 46066543259](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46066543259). macOS ARM64 passed **83/83** focused judging, data-safety and history tests; Windows x64 passed **81/83** with two platform-specific cases skipped and zero failures. Both native production Electron journeys passed: a solution that matches only public examples failed the offline judge, a correct Python solution was accepted, cancellation preserved history, and saved results/source/notes/manual status survived offline profile relaunch. This closes the Phase 4 Windows verification gap for the representative Python submission workflow. Broader all-language native qualification and stronger judge isolation remain Phase 10 work.
+
+## Phase 10 toolchain coverage — 30 November 2026
+
+The macOS regression at `61df270` and the Practice stage of the [Windows regression at the same source](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46368508363) both passed four public samples for each of Python, JavaScript, C, C++ and Java. They also verified that reopening an attempt preserves its source and that results survive an offline relaunch. The Windows run later failed in the unrelated resource cleanup observer.
+
+The native Practice workflow now also submits the saved solution in each language against the six local private cases for Minutes to Clock. It checks that the renderer and reopened profile receive only the aggregate verdict and that submission preserves the public sample report. This covers one representative challenge across all five toolchains. The expanded native run is pending, and stronger judge isolation remains open.
