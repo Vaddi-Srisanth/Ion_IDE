@@ -49,6 +49,9 @@ jobs:
           npm run build
       - name: Verify judging, data safety and history restoration
         run: node scripts/test.mjs practice-submit practice-progress practice practice-catalog-data practice-judge-catalog practice-execute backup
+      - name: Verify the production Practice catalog on native paths
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/test-practice-catalog.mjs --target dist
       - name: Submit Python solutions and reopen a disposable profile
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:

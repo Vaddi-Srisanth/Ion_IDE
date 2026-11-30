@@ -88,7 +88,7 @@ await withScratch('practice-catalog', async (scratch) => {
       const activePath = await page.locator('[data-testid="tab"] .tab-name[aria-current="true"]')
         .evaluate((node) => node.closest('[data-path]').dataset.path)
       assert.ok(activePath.endsWith('.' + extensions[language]))
-      if (language === 'java') assert.ok(activePath.endsWith('/Main.java'))
+      if (language === 'java') assert.ok(activePath.replaceAll('\\', '/').endsWith('/Main.java'))
       const list = await readLibrary(page)
       const item = list.problems.find((row) => row.title === 'Minutes to Clock' && row.language === language)
       assert.ok(item)
