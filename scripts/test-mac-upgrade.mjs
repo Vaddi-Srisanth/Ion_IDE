@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmod, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -108,6 +108,7 @@ await withScratch('ion-mac-upgrade', async scratch => {
     assert.equal(oldPreferences.settings.autoSave, false)
     assert.ok(oldPreferences.recents.some(entry => entry.path === workspace))
     const identity = await lstat(target, { bigint: true })
+    const previousPid = oldApp.pid
     const updateHelper = join(target, 'Contents/Resources/ion-update')
     const helperArgs = ['--protocol', '1', '--parent', String(oldApp.pid), '--target', target, '--stage', stage,
       '--version', release.version, '--profile', profile, '--device', String(identity.dev), '--inode', String(identity.ino)]
@@ -128,33 +129,37 @@ await withScratch('ion-mac-upgrade', async scratch => {
     const helperResult = await Promise.race([helperClosed, sleep(120_000).then(() => { throw new Error('In-place upgrade helper timed out.') })])
     assert.equal(helperResult[0], 0, stderr)
     assert.equal(await plistVersion(target), release.version)
-    const portFile = join(profile, 'DevToolsActivePort')
-    try {
-      await waitFor(async () => Boolean(await readFile(portFile, 'utf8').catch(() => '')),
-        'The updated application did not restart with the preserved profile.')
-    } catch (error) {
-      const receipt = JSON.parse(await readFile(join(profile, 'updates/result.json'), 'utf8').catch(() => 'null'))
-      const processes = (await run('/bin/ps', ['-axo', 'pid=,command='])).stdout.split('\n')
-        .filter(line => line.includes(join(target, 'Contents/MacOS/Ion IDE')))
-        .map(line => line.replaceAll(scratch, '<scratch>').trim())
-      const entries = await readdir(profile)
-      console.error('MAC-UPGRADE-RESTART-DIAGNOSTIC ' + JSON.stringify({ receipt,
-        targetVersion: await plistVersion(target), portFilePresent: await lstat(portFile).then(() => true, () => false),
-        profileEntries: entries, matchingProcesses: processes, helperStdout: stdout.trim(), helperStderr: stderr.trim() }))
-      throw error
-    }
-    const port = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]
-    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10_000 })
-    const page = browser.contexts()[0].pages()[0]
-    assert.equal((await page.evaluate(() => window.ion.updates.status())).current, release.version)
-    const newPreferences = await page.evaluate(() => window.ion.getPreferences())
+    const executable = join(target, 'Contents/MacOS/Ion IDE')
+    const processRows = async () => (await run('/bin/ps', ['-axo', 'pid=,command='])).stdout.split('\n')
+      .map(line => line.trim().match(/^(\d+)\s+(.*)$/)).filter(Boolean)
+    const matchesUpdatedApp = row => Number(row[1]) !== previousPid
+      && row[2].normalize('NFC').includes(executable.normalize('NFC'))
+      && row[2].normalize('NFC').includes(`--user-data-dir=${profile}`.normalize('NFC'))
+    await waitFor(async () => (await processRows()).some(matchesUpdatedApp),
+      'The updated application process did not restart with the preserved profile.')
+    const receipt = JSON.parse(await readFile(join(profile, 'updates/result.json'), 'utf8'))
+    assert.equal(receipt.state, 'installed')
+    assert.equal(receipt.version, release.version)
+    const restarted = (await processRows()).find(matchesUpdatedApp)
+    const restartedPid = Number(restarted[1])
+    assert.match(restarted[2], /Ion IDE/)
+    process.kill(restartedPid, 'SIGTERM')
+    await waitFor(async () => !(await run('/bin/ps', ['-p', String(restartedPid), '-o', 'pid='])).stdout.trim(),
+      'The updater-launched scratch app did not quit cleanly.')
+
+    // The real updater intentionally does not enable remote debugging. Once
+    // its relaunch has been verified, start the same scratch app with the
+    // test-only endpoint to verify the upgraded UI and preserved profile.
+    const updated = await launch(target, profile)
+    oldApp = updated.child
+    browser = updated.browser
+    await updated.page.getByTestId('welcome').waitFor()
+    assert.equal((await updated.page.evaluate(() => window.ion.updates.status())).current, release.version)
+    const newPreferences = await updated.page.evaluate(() => window.ion.getPreferences())
     assert.equal(newPreferences.settings.autoSave, false)
     assert.ok(newPreferences.recents.some(entry => entry.path === workspace))
     assert.deepEqual(JSON.parse(await readFile(join(profile, 'preferences.json'), 'utf8')).settings, expected.settings)
     assert.equal(await readFile(source, 'utf8'), '# Profile survives an in-place Ion upgrade.\n')
-    const receipt = JSON.parse(await readFile(join(profile, 'updates/result.json'), 'utf8'))
-    assert.equal(receipt.state, 'installed')
-    assert.equal(receipt.version, release.version)
     assert.ok((await lstat(join(profile, 'updates/rollback.zip'))).size > 0)
     console.log(`PASS actual public ${previousVersion} macOS app upgraded in place to ${release.version}; settings, workspace recents and user files survived.`)
   } finally {
