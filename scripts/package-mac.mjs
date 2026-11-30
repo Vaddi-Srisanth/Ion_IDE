@@ -80,8 +80,14 @@ try {
       extraResource: [...nativeTools, 'ion-rg-LICENSE.txt', 'ion-rg-NOTICES.txt'].map((name) => join(native, name)),
       afterCopyExtraResources: [async ({ buildPath }) => {
         const bundle = join(buildPath, 'Ion IDE.app')
+        const resources = join(bundle, 'Contents/Resources')
+        // Electron ships these beside the bundle. Keep them inside the signed app copied to the DMG.
+        await Promise.all([
+          cp(join(buildPath, 'LICENSE'), join(resources, 'Electron-LICENSE.txt')),
+          cp(join(buildPath, 'LICENSES.chromium.html'), join(resources, 'LICENSES.chromium.html')),
+        ])
         for (const name of nativeTools) {
-          const executable = join(bundle, 'Contents/Resources', name)
+          const executable = join(resources, name)
           const architectures = execFileSync('/usr/bin/lipo', ['-archs', executable], { encoding: 'utf8' }).trim().split(/\s+/)
           if (!architectures.includes(arch === 'x64' ? 'x86_64' : 'arm64')) {
             throw new Error(name + ' is missing the requested ' + arch + ' architecture.')

@@ -125,14 +125,19 @@ await withScratch('release-check', async (scratch) => {
     const copy = join(scratch, 'Ion IDE.app')
     command('/usr/bin/ditto', ['--norsrc', '--noextattr', join(volume, 'Ion IDE.app'), copy])
     command('/usr/bin/codesign', ['--verify', '--deep', '--strict', copy])
+    const resources = join(copy, 'Contents/Resources')
+    for (const name of ['Electron-LICENSE.txt', 'LICENSES.chromium.html', 'ion-rg-LICENSE.txt', 'ion-rg-NOTICES.txt']) {
+      const notice = await lstat(join(resources, name))
+      assert.ok(notice.isFile() && notice.size > 0, `Packaged notice must be a nonempty file: ${name}`)
+    }
     for (const [key, value] of Object.entries(macDocumentInfo)) {
       const plist = join(copy, 'Contents/Info.plist')
       assert.deepEqual(JSON.parse(command('/usr/bin/plutil', ['-extract', key, 'json', '-o', '-', plist])), value)
     }
     const binary = join(copy, 'Contents/MacOS/Ion IDE')
     assert.equal(command('/usr/bin/lipo', [binary, '-archs']), process.arch === 'x64' ? 'x86_64' : process.arch)
-    await verifyTerminal(join(copy, 'Contents/Resources/ion-pty'))
-    command('/usr/bin/codesign', ['--verify', '--strict', join(copy, 'Contents/Resources/ion-rg')])
+    await verifyTerminal(join(resources, 'ion-pty'))
+    command('/usr/bin/codesign', ['--verify', '--strict', join(resources, 'ion-rg')])
     const page = await start(binary)
     await page.locator('.app-shell[data-theme-id="dark"]').waitFor()
     assert.equal(await page.getByTestId('onboarding').count(), 0, 'The existing profile opens directly to Welcome.')
