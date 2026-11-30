@@ -1,12 +1,15 @@
 # Changelog
 
-## 0.10.0 — release candidate; exact-tag qualification pending
+## 0.10.0 — macOS Apple Silicon and Windows x64, 30 November 2026
 
 - Complete the accepted Phase 2 editor scope, including Test Explorer, then add the reviewed Git/GitHub workflows and offline Practice Arena with saved attempts, hints and recommendations.
 - Add optional, on-demand AI provider infrastructure, officially supported Copilot language-server integration, Ask/Tutor actions and review-gated single-selection AI Edit. No source is uploaded without an explicit reviewed request; live provider and Copilot account journeys remain unverified.
 - Add offline DSA lessons and local-evidence-based learning suggestions, plus declarative reviewed learning-pack updates. Executable extension isolation and autonomous Agent mode remain open.
 - Pass the clean Phase 10 native macOS ARM64 and Windows x64 checkpoint at source `a3115a702e3b4ab60f33bc9eb6dafc7d188f6fbf` in [Desktop verification run 46342656793](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656793). The focused Windows notebook save/kernel rerun passed in [run 46342656794](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656794).
-- Disposable installations upgraded from the published 0.9.9 build on macOS and Windows in [installer run 46368646019](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46368646019) at `61df270`. Exact-tag `v0.10.0` builds are pending. Physical low-memory hardware, manual accessibility review, longer sessions and trusted signing/notarization remain separate qualification items.
+- Disposable installations upgraded from the published 0.9.9 build on macOS and Windows at the earlier `61df270` checkpoint. [Installer run 46368646019](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46368646019)
+- Exact-tag `v0.10.0` passed desktop verification at `5ffba4d` after retrying the stalled macOS regression job. Both verified installers and their checksums come from attempt 1 of the same installer and upgrade run. [Desktop run 46431100886](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46431100886) · [Installer run 46434975848](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46434975848)
+- Published the Apple Silicon DMG, Windows x64 installer and SHA-256 checksums. The original 0.9.9 updater discovered the correct 0.10.0 installer on both platforms. [v0.10.0 release](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/tag/v0.10.0)
+- Physical low-memory hardware, manual accessibility review, longer sessions and trusted signing/notarization remain separate qualification items. [Release checklist](RELEASE_CHECKLIST.md)
 
 ## 0.9.9 — macOS Apple Silicon and Windows x64, 27 November 2026
 

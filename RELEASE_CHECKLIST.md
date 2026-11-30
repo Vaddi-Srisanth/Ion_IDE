@@ -1,12 +1,21 @@
 # Release checklist
 
+## v0.10.0 qualification and publication — 30 November 2026
+
+- [x] Exact-tag desktop verification passed at `5ffba4dbda2dcd97bd657de1ae58539f0ff5e18a`. The macOS regression step stalled in attempt 1, and only the macOS job was retried. Attempt 2 passed. [Desktop verification 46431100886](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46431100886)
+- [x] Both installers came from attempt 1 of the same successful exact-tag installer and upgrade run. The macOS ARM64 DMG and Windows x64 installer passed disposable upgrades from 0.9.9. Their digests and sizes match the workflow receipts, and both archives carry Electron, Chromium, ripgrep and bundled dependency notices. [Installer verification 46434975848](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46434975848)
+- [x] GitHub lists `v0.10.0` as the latest public release, ID `463555545`. The GitHub asset sizes and SHA-256 digests match both verified installer files and `SHA256SUMS`. [v0.10.0 release](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/tag/v0.10.0)
+- [x] The original 0.9.9 updater reported 0.10.0 available against the public feed. It selected `Ion-IDE-0.10.0-mac-arm64.dmg` (139,645,106 bytes) for macOS ARM64 and `Ion-IDE-0.10.0-windows-x64-setup.exe` (120,142,650 bytes) for Windows x64.
+
+Physical low-memory hardware, longer sessions, manual accessibility and screen-reader review, and trusted signing/notarization remain preview qualification limits.
+
 ## Clean automated Phase 10 checkpoint — 30 November 2026
 
 The first full automated checkpoint was `a3115a702e3b4ab60f33bc9eb6dafc7d188f6fbf`. [Desktop verification 46342656793](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656793) passed on macOS ARM64 and Windows x64, including the Windows installer lane and matched process-tree checks. [Focused Windows notebook acceptance 46342656794](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656794) also passed. Current package metadata is 0.10.0. See the [implementation tracker](docs/master-plan/ION_IMPLEMENTATION_TRACKER.md) for later checkpoints.
 
 Preserved failures: [run 46338761939](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46338761939) found an outdated TypeScript-capability test expectation, corrected in `e35526b`. [Run 46340595343](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46340595343) then exposed an immediate file read during Windows’ documented two-move safe-save interval. The probe now retries only `ENOENT` and still requires valid saved notebook output; full and focused native runs passed afterward. These were verification-harness corrections, not changes to product behavior.
 
-The [disposable installer run at `61df270`](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46368646019) passed actual 0.9.9-to-0.10.0 upgrade checks on both platforms. The exact-tag build must independently verify both installers and upgrades from one source SHA, and the public updater must detect the published release. Manual screen-reader review, lower-memory hardware and trusted signing remain preview limitations.
+The earlier `61df270` checkpoint passed actual 0.9.9-to-0.10.0 upgrade checks on both platforms. [Disposable installer verification 46368646019](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46368646019)
 
 ## Historical verified checkpoint — 14 November 2026
 
@@ -46,7 +55,7 @@ The stabilization follow-up has a deterministic reproduction of the 9adcdea Git 
      path/to/macos-installer.dmg.json path/to/windows-installer.exe.json > SHA256SUMS
    ```
 
-   Each JSON file belongs beside its installer. Verify the run and attempt against the GitHub run page. Publish those exact bytes and the generated checksums through GitHub Releases, then confirm the published digests. For a correction, use a new version and tag so installed copies and the updater can identify it.
+   Each JSON file belongs beside its installer. Verify the run and attempt against the GitHub run page. Publish those exact bytes and the generated checksums through GitHub Releases, then confirm the published digests. Check that the prior release's updater discovers the new version against public GitHub metadata and selects the expected filename and byte count for each supported platform. For a correction, use a new version and tag so installed copies and the updater can identify it.
 
 ## 0.9.6 stabilization record
 

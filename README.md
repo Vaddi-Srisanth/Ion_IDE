@@ -1,49 +1,36 @@
 # Ion IDE
 
-> **Published release: 0.9.9.** The macOS Apple Silicon and Windows x64 installers include the accepted editor, workspace, backup/restore, language-services, C/C++ debugger, and Build/Tasks work through Phase 2.5. The repository also contains later development work; it is not included in those installers. [Engineering checkpoint](docs/master-plan/ION_ENGINEERING_HANDOFF_THROUGH_2_5.md) · [Implementation tracker](docs/master-plan/ION_IMPLEMENTATION_TRACKER.md)
-
 **An offline-first desktop IDE for learning by coding.**
 
 *Write code. Understand errors. Learn offline.*
 
-<p align="center"><strong>Download the latest published release · 0.9.9</strong></p>
 <p align="center">
-  <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.9.9/Ion-IDE-0.9.9-mac-arm64.dmg"><img alt="Download Ion 0.9.9 for macOS (Apple Silicon)" src="https://img.shields.io/badge/macOS_(Apple_Silicon)-v0.9.9-176B69"></a>
-  <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.9.9/Ion-IDE-0.9.9-windows-x64-setup.exe"><img alt="Download Ion 0.9.9 for Windows (x64 Preview)" src="https://img.shields.io/badge/Windows_(x64_Preview)-v0.9.9-305684"></a>
+  <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/Ion-IDE-0.10.0-mac-arm64.dmg"><img alt="Download Ion 0.10.0 for macOS (Apple Silicon)" src="https://img.shields.io/badge/macOS%20(Apple%20Silicon)-Download%20v0.10.0-16736E?style=for-the-badge&amp;labelColor=262D37&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/Ion-IDE-0.10.0-windows-x64-setup.exe"><img alt="Download Ion 0.10.0 for Windows (x64 Preview)" src="https://img.shields.io/badge/Windows%20(x64%20Preview)-Download%20v0.10.0-315DAD?style=for-the-badge&amp;labelColor=262D37&amp;logo=github&amp;logoColor=white"></a>
+</p>
+
+![Ion IDE editing a C program with the workspace explorer, syntax highlighting, and editor tabs](docs/screenshots/editor.webp)
+
+<p align="center">
+  <a href="#download-and-install">Install &amp; verify</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#contributing">Contributing</a>
 </p>
 
 Ion is a personal project by Vaddi Srisanth for students and developers who want to run their own code and understand what went wrong. Free Coding is a regular editor. Learn, Projects, and Practice open beside it when you need them. Your source files, lessons, notes and progress are stored locally. Optional AI sends only the context you explicitly review and approve. The Electron workbench loads the editor and optional tools on demand. You can use the IDE without an account or API key. [Architecture](ARCHITECTURE.md)
 
-0.9.9 includes the notebook-trust, recovery, file-integrity, terminal and diagnostic work documented at the 0.9.8 checkpoint, followed by the accepted Phase 2.5 changes. The historical Windows GCC delay remains unexplained. [0.9.8 record](docs/releases/0.9.8.md) · [Update behavior](docs/UPDATES.md) · [Historical verification](diagnostics/windows-gcc/RELEASE_VERIFICATION.md)
-
-### Capabilities in the published release
-
-- Validated local backup archives, reviewed restore, detached drafts and durable rollback/restart recovery.
-- Persistent editor groups with shared Monaco models and undo history, multi-root workspaces, safe search/replace, navigation and context-menu/keyboard essentials.
-- On-demand Java, clangd, Pyright and TypeScript intelligence, with reviewed rename/workspace edits and scoped filesystem authority.
-- An opt-in C/C++ debugger with breakpoints, stepping, call stacks, variables, watches and owned-process cleanup. Python/Java debugging is not claimed by this acceptance.
-- A lazy **Run Task** picker with reviewed adapter plans and sequential task execution. Native npm discovery/run/Stop is verified; saved workspace task definitions, problem matching and remaining adapter-native journeys remain technical debt.
-
-These extend the existing offline editor, Run Console, terminal, learning, practice, Git, notebooks and document features. Optional tools do not start until requested. See [exact native tests and limitations](docs/master-plan/ION_ENGINEERING_HANDOFF_THROUGH_2_5.md); earlier performance numbers are not reused as measurements of this checkpoint.
-
-### Later development work in this repository
-
-These features are available in the development source and are **not included in the published 0.9.9 installers**:
-
-- Integrated Git and GitHub workflows with reviewed local and remote changes; native Windows qualification and some broader restore/checkout cases remain open.
-- An offline Practice Arena with original challenges, local sample/hidden tests, staged hints, saved attempts, progress, and next-problem recommendations.
-- Optional provider infrastructure, official opt-in Copilot Language Server completions, and Tutor actions. AI Edit previews one exact selected-code replacement and applies only to the current unsaved editor buffer after a separate review; it never saves or runs the change. Agent mode remains open.
-- Offline DSA coaching and lessons for binary search, BFS, DFS, Dijkstra, sorting, and binary-tree traversal.
-
-See the [roadmap tracker](docs/master-plan/ION_IMPLEMENTATION_TRACKER.md) for the current scope and verification limits.
-
-[Download](#download-and-install) · [Quick start](#quick-start) · [Features](#features) · [Screenshots](#screenshots) · [Performance](#performance) · [Contributing](#contributing)
-
-![Ion IDE editing a C program with the workspace explorer, syntax highlighting, and editor tabs](docs/screenshots/editor.webp)
+| **Free Coding** | **Learn** | **Projects** | **Practice** |
+| --- | --- | --- | --- |
+| Edit, run, and step through code. | Connect compiler messages to offline lessons. | Plan milestones and run reviewed C tests. | Try challenges, save attempts, and inspect sample results. |
 
 ## Download and install
 
-Download the installer and matching `SHA256SUMS` from the release for your platform. [Version 0.9.9](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/tag/v0.9.9) includes both installers. On Windows, save your work, quit Ion and run Setup to upgrade your existing per-user installation. Ion checks the [latest GitHub release](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/latest) for a compatible installer. Native CI retains its build artifacts for 14 days and requires GitHub sign-in to access them.
+**Latest public release: Ion IDE 0.10.0.** The macOS Apple Silicon and Windows x64 installers include the editor and workspace foundation, Test Explorer, reviewed Git and GitHub workflows, offline Local Submit, and the optional learning and AI features described below. [Implementation tracker](docs/master-plan/ION_IMPLEMENTATION_TRACKER.md)
+
+Download the installer above and the matching [SHA256SUMS](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/SHA256SUMS). [Version 0.10.0](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/tag/v0.10.0) includes both installers. On Windows, save your work, quit Ion and run Setup to upgrade your existing per-user installation. Ion checks the [latest GitHub release](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/latest) for a compatible installer. Native CI retains its build artifacts for 14 days and requires GitHub sign-in to access them.
 
 **Updating a Mac from 0.9.6.** Choose **Preferences → Updates → Check for Updates**, then click **Update available** to download the DMG. Save your work and quit Ion. Drag Ion IDE from the DMG into the Applications folder that holds your existing copy and choose **Replace**. Check both `/Applications` and `~/Applications` if you are unsure which folder you used. From 0.9.7 onward, **Install and Restart** protects unsaved work during an in-place update. [Update and recovery details](docs/UPDATES.md)
 
@@ -55,6 +42,17 @@ The historical unsigned Windows 0.9.8 candidate from commit `a108a01` never ente
 | Windows x64 preview | `Ion-IDE-<version>-windows-x64-setup.exe` | Run setup, then open **Ion IDE** from Start. |
 
 The macOS application in the disk image is ad-hoc signed and unnotarized. Gatekeeper may block it on first open. Windows setup is unsigned and can trigger SmartScreen or organizational policy. Compare the installer’s SHA-256 with `SHA256SUMS` from the same release before opening it. Windows x64 automation runs on Windows Server 2025. Manual Windows 10/11 coverage remains open. [Apple Gatekeeper guidance](https://support.apple.com/en-us/102445) · [Windows readiness](WINDOWS_RELEASE_READINESS.md)
+
+### Check the installer before opening it
+
+Run the command for your platform in the folder containing the installer. Compare the result with the line for that exact filename in `SHA256SUMS`.
+
+| Platform | Command for 0.10.0 |
+| --- | --- |
+| macOS | `shasum -a 256 Ion-IDE-0.10.0-mac-arm64.dmg` |
+| Windows PowerShell | `Get-FileHash .\Ion-IDE-0.10.0-windows-x64-setup.exe -Algorithm SHA256` |
+
+### Language tools
 
 Editing, previews, bundled lessons, local plans, and practice work offline. Install the language toolchain you want to run separately. The optional planner, reviewed Tutor/Lens explanations and update checks use the network.
 
@@ -146,6 +144,30 @@ The catalog covers C, C++, Java, Python, JavaScript, TypeScript, Go, Rust, Swift
 
 [Usage guide](docs/USAGE.md) · [Resource profiles](RESOURCE_PROFILES.md) · [Local profile export](PORTABLE_PROFILE.md)
 
+## Release and development status
+
+[Version 0.9.9](docs/releases/0.9.9.md) included the notebook-trust, recovery, file-integrity, terminal and diagnostic work documented at the 0.9.8 checkpoint, followed by the accepted Phase 2.5 changes in the [engineering checkpoint](docs/master-plan/ION_ENGINEERING_HANDOFF_THROUGH_2_5.md). The historical Windows GCC delay remains unexplained. [0.9.8 record](docs/releases/0.9.8.md) · [Update behavior](docs/UPDATES.md) · [Historical verification](diagnostics/windows-gcc/RELEASE_VERIFICATION.md)
+
+### Editor and workspace foundation
+
+- Validated local backup archives, reviewed restore, detached drafts and durable rollback/restart recovery.
+- Persistent editor groups with shared Monaco models and undo history, multi-root workspaces, safe search/replace, navigation and context-menu/keyboard essentials.
+- On-demand Java, clangd, Pyright and TypeScript intelligence, with reviewed rename/workspace edits and scoped filesystem authority.
+- An opt-in C/C++ debugger with breakpoints, stepping, call stacks, variables, watches and owned-process cleanup. Python/Java debugging is not claimed by this acceptance.
+- A lazy **Run Task** picker with reviewed adapter plans and sequential task execution. Native npm discovery/run/Stop is verified; saved workspace task definitions, problem matching and remaining adapter-native journeys remain technical debt.
+
+These extend the existing offline editor, Run Console, terminal, learning, practice, Git, notebooks and document features. Optional tools do not start until requested. See [exact native tests and limitations](docs/master-plan/ION_ENGINEERING_HANDOFF_THROUGH_2_5.md); earlier performance numbers are not reused as measurements of this checkpoint.
+
+### New in 0.10.0
+
+- Test Explorer for supported local adapters. See [adapter coverage](docs/master-plan/ION_PHASE_2_TEST_EXPLORER.md).
+- Integrated Git and GitHub workflows with reviewed local and remote changes. CI with authenticated accounts and private transfers remains unverified, and broader restore and checkout cases remain open.
+- An offline Practice Arena with original challenges, local sample and private tests, staged hints, saved attempts, progress and next-problem recommendations. Local Submit was verified with a representative challenge in all five supported languages on macOS ARM64 and Windows x64. [Platform run](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46376195960)
+- Optional provider infrastructure, official opt-in Copilot Language Server completions, Ask and Tutor actions. Native Copilot checks cover signed-out behavior. Authenticated suggestions and live provider checks remain open. AI Edit previews one exact selected-code replacement and applies only to the current unsaved editor buffer after a separate review; it never saves or runs the change. Agent mode remains open.
+- Offline DSA coaching and lessons for binary search, BFS, DFS, Dijkstra, sorting, and binary-tree traversal. Declarative learning pack updates show the changes for review.
+
+See the [roadmap tracker](docs/master-plan/ION_IMPLEMENTATION_TRACKER.md) for the current scope and verification limits.
+
 ## Screenshots
 
 Screenshots use disposable sample workspaces. The core-workflow images were captured in 0.9.5 and the Source Control and Run Tests images in the 0.9.6 development build.
@@ -203,9 +225,9 @@ Development workflow benchmarks cover the closed and open Git panel, large diffs
 
 ## Limitations
 
-- **Debugging and builds.** The development source includes an opt-in C/C++ debugger; Python and Java debugging are not claimed. One-click multi-file C/C++ builds require an explicit source list for one executable and one language. Use a shell for Make, CMake, MSVC, and custom build pipelines. Java Maven and Gradle integration relies on supported local tools, cached dependencies, and standard project layouts.
+- **Debugging and builds.** Ion includes an opt-in C/C++ debugger. Python and Java debugging are outside the verified scope. One-click multi-file C/C++ builds require an explicit source list for one executable and one language. Use a shell for Make, CMake, MSVC, and custom build pipelines. Java Maven and Gradle integration relies on supported local tools, cached dependencies, and standard project layouts.
 - **Learning and tests.** Diagnostic coverage is curated and depends on the compiler, language, and message. Project verification supports approved C console tests. Practice checks samples locally. Official submissions happen on the original practice site.
-- **Source Control.** Open a repository or linked worktree root and explicitly trust its Git configuration for this workspace session. Diffs cover saved UTF-8 text up to 256 KiB and 12,000 lines per side. The development source supports reviewed Git/GitHub operations; native Windows verification and some broader restore/checkout cases remain open. Use a terminal for binary files, repository-local filters, hooks, and signed commits.
+- **Source Control.** Open a repository or linked worktree root and explicitly trust its Git configuration for this workspace session. Diffs cover saved UTF-8 text up to 256 KiB and 12,000 lines per side. Ion supports reviewed Git and GitHub operations. CI with authenticated accounts and private transfers remains unverified, and broader restore and checkout cases remain open. Use a terminal for binary files, repository-local filters, hooks, and signed commits.
 - **Notebooks and documents.** Notebook execution requires a local Python kernel. Preview supports static outputs, with limitations for widgets, rich math, and `input()`. Office previews have layout limits. macOS PowerPoint uses LibreOffice for static slides. Windows opens PowerPoint externally.
 - **Platforms and signing.** Packaged targets are Apple Silicon macOS and Windows x64 preview. Intel Mac and Linux installers are unavailable. On Windows, the source preview uses Command Prompt for its integrated Terminal. Use Windows Terminal for PowerShell. See the installer section for signing and OS coverage.
 - **Recovery.** Crash recovery restores the last saved checkpoint, which can miss recent keystrokes. If a recovery write fails, Ion warns; a newer checkpoint may require another edit or **Keep Drafts**. Undo history does not survive relaunch. A competing replacement detected during a save leaves the displaced version in an adjacent recovery file. Windows uses two safe moves and may retain the original under its backup name if the process is interrupted between them. Profile export excludes source workspaces, practice attempts, and recovery drafts. [File safety and recovery](docs/USAGE.md#file-safety-and-recovery)
