@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { pdfFixture } from './viewer-fixtures.mjs'
-import { artifact, atPath, close, createProject, desktopWindowsVisible, launch, openFolder, stubDialogs, withScratch } from './desktop-harness.mjs'
+import { artifact, atPath, close, createProject, desktopWindowsVisible, eventually, launch, openFolder, stubDialogs, withScratch } from './desktop-harness.mjs'
 
 const { values: options } = parseArgs({ options: {
   target: { type: 'string', default: 'dist' }, 'require-powerpoint': { type: 'boolean' },
@@ -146,6 +146,8 @@ await withScratch('paged-viewer', async (scratch) => {
         }
       })
       await openExternally.click()
+      await eventually(async () => Boolean(await app.evaluate(() => globalThis.ionTestExternalPresentation)),
+        'The default application did not receive the presentation.')
       assert.equal(await app.evaluate(() => globalThis.ionTestExternalPresentation), pptxPath)
       console.log('PASS Windows PowerPoint fallback opens the authorized source in the default application')
     } else if (await failure.isVisible()) {

@@ -6,7 +6,7 @@
 - Add optional, on-demand AI provider infrastructure, officially supported Copilot language-server integration, Ask/Tutor actions and review-gated single-selection AI Edit. No source is uploaded without an explicit reviewed request; live provider and Copilot account journeys remain unverified.
 - Add offline DSA lessons and local-evidence-based learning suggestions, plus declarative reviewed learning-pack updates. Executable extension isolation and autonomous Agent mode remain open.
 - Pass the clean Phase 10 native macOS ARM64 and Windows x64 checkpoint at source `a3115a702e3b4ab60f33bc9eb6dafc7d188f6fbf` in [Desktop verification run 46342656793](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656793). The focused Windows notebook save/kernel rerun passed in [run 46342656794](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656794).
-- Exact-tag `v0.10.0` installer builds and publication are pending. Physical low-memory hardware, longer sessions, accessibility/screen-reader review, trusted signing/notarization and an actual installed macOS 0.9.9-to-0.10.0 upgrade remain separate verification items.
+- Disposable installations upgraded from the published 0.9.9 build on macOS and Windows in [installer run 46368646019](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46368646019) at `61df270`. Exact-tag `v0.10.0` builds are pending. Physical low-memory hardware, manual accessibility review, longer sessions and trusted signing/notarization remain separate qualification items.
 
 ## 0.9.9 — macOS Apple Silicon and Windows x64, 27 November 2026
 

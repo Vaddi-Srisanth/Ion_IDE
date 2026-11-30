@@ -2,11 +2,11 @@
 
 ## Clean automated Phase 10 checkpoint — 30 November 2026
 
-The current accepted source is `a3115a702e3b4ab60f33bc9eb6dafc7d188f6fbf` on `main`. [Full native Desktop verification 46342656793](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656793) passed on macOS ARM64 and Windows x64, including the Windows installer lane and matched process-tree checks. [Focused Windows notebook acceptance 46342656794](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656794) also passed. Source/package metadata is being advanced to 0.10.0; the exact-tag gate remains mandatory before publication.
+The first full automated checkpoint was `a3115a702e3b4ab60f33bc9eb6dafc7d188f6fbf`. [Desktop verification 46342656793](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656793) passed on macOS ARM64 and Windows x64, including the Windows installer lane and matched process-tree checks. [Focused Windows notebook acceptance 46342656794](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46342656794) also passed. Current package metadata is 0.10.0. See the [implementation tracker](docs/master-plan/ION_IMPLEMENTATION_TRACKER.md) for later checkpoints.
 
 Preserved failures: [run 46338761939](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46338761939) found an outdated TypeScript-capability test expectation, corrected in `e35526b`. [Run 46340595343](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46340595343) then exposed an immediate file read during Windows’ documented two-move safe-save interval. The probe now retries only `ENOENT` and still requires valid saved notebook output; full and focused native runs passed afterward. These were verification-harness corrections, not changes to product behavior.
 
-The exact-tag 0.10.0 build must still verify both installers from one SHA, Windows upgrade from public 0.9.9, macOS DMG launch/content and profile preservation, checksums, and updater discovery. An actual installed-app macOS 0.9.9-to-0.10.0 upgrade, manual accessibility/screen-reader review, lower-memory hardware, longer sessions, Developer ID signing and notarization remain open.
+The [disposable installer run at `61df270`](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46368646019) passed actual 0.9.9-to-0.10.0 upgrade checks on both platforms. The exact-tag build must independently verify both installers and upgrades from one source SHA, and the public updater must detect the published release. Manual screen-reader review, lower-memory hardware and trusted signing remain preview limitations.
 
 ## Historical verified checkpoint — 14 November 2026
 
