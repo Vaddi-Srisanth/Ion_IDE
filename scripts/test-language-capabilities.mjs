@@ -85,7 +85,8 @@ await withScratch('language-capabilities', async (scratch) => {
     assert.match(await detail('Semantic tools').textContent(), /JDK 17\+/)
     await selector.selectOption('typescript')
     assert.equal(await detail('Run Console').textContent(), 'Unavailable')
-    assert.equal(await detail('Semantic tools').textContent(), 'Unavailable')
+    assert.match(await detail('Semantic tools').textContent(),
+      /^Optional · TypeScript Language Server · Diagnostics, Autocomplete, Signatures, Go to Definition, Find References, Hover, Reviewed Rename$/)
     await selector.selectOption('json')
     assert.match(await detail('Format Document').textContent(), /\.json$/)
     assert.doesNotMatch(await detail('Format Document').textContent(), /\.ipynb/)
