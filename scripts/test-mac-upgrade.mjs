@@ -42,23 +42,32 @@ async function launch(bundle, profile) {
   })
   let launchError
   child.once('error', error => { launchError = error })
-  await waitFor(async () => {
-    if (launchError) throw launchError
-    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Ion exited before startup (${child.exitCode ?? child.signalCode}).`)
-    return Boolean(await readFile(portFile, 'utf8').catch(() => ''))
-  }, 'Ion did not expose its local startup endpoint.')
-  const port = (await readFile(portFile, 'utf8')).split('\n')[0]
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10_000 })
-  const page = browser.contexts()[0].pages()[0]
-  assert.ok(page, 'Ion opened a renderer window.')
-  return { browser, child, page, portFile }
+  let browser
+  try {
+    await waitFor(async () => {
+      if (launchError) throw launchError
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Ion exited before startup (${child.exitCode ?? child.signalCode}).`)
+      return Boolean(await readFile(portFile, 'utf8').catch(() => ''))
+    }, 'Ion did not expose its local startup endpoint.')
+    const port = (await readFile(portFile, 'utf8')).split('\n')[0]
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10_000 })
+    const context = browser.contexts()[0]
+    assert.ok(context, 'Ion exposed its default browser context.')
+    // CDP can accept connections before Electron has created its first window.
+    const page = context.pages()[0] ?? await context.waitForEvent('page', { timeout: 10_000 })
+    return { browser, child, page, portFile }
+  } catch (error) {
+    await browser?.close().catch(() => {})
+    await quit(child).catch(cleanup => { throw new AggregateError([error, cleanup], 'Ion startup and scratch cleanup failed.') })
+    throw error
+  }
 }
 
 async function quit(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
   const closed = once(child, 'close')
   child.kill('SIGTERM')
-  await Promise.race([closed, sleep(10_000).then(() => { throw new Error('Ion did not quit after SIGTERM.') })])
+  await Promise.race([closed, sleep(10_000, undefined, { ref: false }).then(() => { throw new Error('Ion did not quit after SIGTERM.') })])
 }
 
 await withScratch('ion-mac-upgrade', async scratch => {
@@ -78,6 +87,7 @@ await withScratch('ion-mac-upgrade', async scratch => {
   let oldApp
   let browser
   let helper
+  let failure
   try {
     const previousBundle = await mount(previousDmg, oldMount)
     oldAttached = true
@@ -126,7 +136,7 @@ await withScratch('ion-mac-upgrade', async scratch => {
     browser = undefined
     await quit(oldApp)
     oldApp = undefined
-    const helperResult = await Promise.race([helperClosed, sleep(120_000).then(() => { throw new Error('In-place upgrade helper timed out.') })])
+    const helperResult = await Promise.race([helperClosed, sleep(120_000, undefined, { ref: false }).then(() => { throw new Error('In-place upgrade helper timed out.') })])
     assert.equal(helperResult[0], 0, stderr)
     assert.equal(await plistVersion(target), release.version)
     const executable = join(target, 'Contents/MacOS/Ion IDE')
@@ -168,11 +178,18 @@ await withScratch('ion-mac-upgrade', async scratch => {
     assert.equal(await readFile(source, 'utf8'), '# Profile survives an in-place Ion upgrade.\n')
     assert.ok((await lstat(join(profile, 'updates/rollback.zip'))).size > 0)
     console.log(`PASS actual public ${previousVersion} macOS app upgraded in place to ${release.version}; settings, workspace recents and user files survived.`)
+  } catch (error) {
+    failure = error
+    throw error
   } finally {
     await browser?.close().catch(() => {})
-    if (oldApp && oldApp.exitCode === null && oldApp.signalCode === null) oldApp.kill('SIGTERM')
-    if (helper && helper.exitCode === null && helper.signalCode === null) helper.kill('SIGTERM')
-    if (newAttached) await run('/usr/bin/hdiutil', ['detach', newMount, '-quiet']).catch(() => {})
-    if (oldAttached) await run('/usr/bin/hdiutil', ['detach', oldMount, '-quiet']).catch(() => {})
+    const exited = await Promise.allSettled([oldApp, helper].filter(Boolean).map(quit))
+    const detached = await Promise.allSettled([
+      ...(newAttached ? [run('/usr/bin/hdiutil', ['detach', newMount, '-quiet'])] : []),
+      ...(oldAttached ? [run('/usr/bin/hdiutil', ['detach', oldMount, '-quiet'])] : []),
+    ])
+    const cleanupErrors = [...exited, ...detached].flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+    if (cleanupErrors.length) throw new AggregateError(failure ? [failure, ...cleanupErrors] : cleanupErrors,
+      'Scratch upgrade cleanup failed.')
   }
 })

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { maxFileBytes, revision, WorkspaceFiles } from '../src/main/files'
 import { PreferenceStore } from '../src/main/preferences'
-import { CRunner, detectCompiler } from '../src/main/runner'
+import { CRunner, defaultRunLimits, detectCompiler } from '../src/main/runner'
 import { textPageBytes } from '../src/shared/large-text'
 
 async function sandbox(t: TestContext): Promise<string> {
@@ -315,7 +315,9 @@ test('C runner compiles local C, handles stdin and diagnostics, and bounds repea
 
   const temporary = await sandbox(t)
   const source = join(temporary, 'my program.c')
-  const runner = new CRunner({ compileMs: 15_000, programMs: 3000, outputBytes: 2048 }, async () => compiler)
+  // Exercise the byte cap with the production execution deadline. The
+  // separate short runner below exercises the time limit itself.
+  const runner = new CRunner({ ...defaultRunLimits, outputBytes: 2048 }, async () => compiler)
   await writeFile(source, '#include <stdio.h>\nint main(void) { int n; if (scanf("%d", &n) != 1) return 1; printf("%d\\n", n + 1); }')
   const result = await runner.run(source, '41\n')
   assert.equal(result.status, 'success', result.compileOutput)
@@ -333,7 +335,7 @@ test('C runner compiles local C, handles stdin and diagnostics, and bounds repea
 
   await writeFile(source, '#include <stdio.h>\nint main(void) { for (;;) putchar(120); }')
   const output = await runner.run(source, '')
-  assert.equal(output.status, 'output-limit')
+  assert.equal(output.status, 'output-limit', JSON.stringify(output))
   assert.equal(output.programOutput.length, 2048)
 
   await writeFile(source, 'int main(void) { for (;;) {} }')

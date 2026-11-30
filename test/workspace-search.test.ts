@@ -76,14 +76,17 @@ test('cancelling an active workspace search reaps its process', { skip: process.
   await writeFile(executable, '#!/bin/sh\nprintf "%s\\n" "$$" > child.pid\nexec /bin/sleep 60\n', { mode: 0o700 })
   const controller = new AbortController()
   const result = searchWorkspaceText(executable, scope, root, 'find-me', controller.signal)
-  void result.catch(() => undefined)
-  try {
-    let pid = 0
-    for (let attempt = 0; attempt < 100 && !pid; attempt++) {
-      pid = Number(await readFile(join(root, 'child.pid'), 'utf8').catch(() => ''))
-      if (!pid) await delay(10)
+  const started = async () => {
+    for (;;) {
+      const pid = Number(await readFile(join(root, 'child.pid'), 'utf8').catch(() => ''))
+      if (pid > 0) return pid
+      await delay(10, undefined, { signal: controller.signal })
     }
-    assert.ok(pid > 0, 'Search process started')
+  }
+  try {
+    const pid = await Promise.race([started(), result.then(({ limit }) => {
+      throw new Error(`Search settled before the fixture signalled readiness (${limit ?? 'no limit'}).`)
+    })])
     controller.abort()
     await assert.rejects(result, { name: 'AbortError' })
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })

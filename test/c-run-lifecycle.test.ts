@@ -59,7 +59,9 @@ test('real C compile/PTY/input/stop lifecycle remains owned under delay and CPU 
   })
   const source = join(scratch, 'program.c')
   const normal = '#include <stdio.h>\nint main(void){puts("ION-C-OK");return 0;}\n'
-  const runner = new InteractiveRunner(helper, { compileMs: 15_000, programMs: 3_000, outputBytes: 8192 })
+  // Exercise production limits. Each fixture run also has an independent
+  // abort guard, and the explicit compiler-timeout control below stays short.
+  const runner = new InteractiveRunner(helper)
 
   async function run(id: string, code: string, mode: 'normal' | 'input' | 'stop' | 'delay' = 'normal', terminalHelper = helper) {
     const row = { id, events: [] as RunTraceEvent[], result: undefined as RunResult | undefined,
@@ -76,8 +78,7 @@ test('real C compile/PTY/input/stop lifecycle remains owned under delay and CPU 
           helper: await realpath(terminalHelper) }
         : { compiler: plan.compile?.executable, program: plan.run.executable, helper: terminalHelper }
       let sent = false
-      const engine = terminalHelper === helper ? runner : new InteractiveRunner(terminalHelper,
-        { compileMs: 15_000, programMs: 3_000, outputBytes: 8192 })
+      const engine = terminalHelper === helper ? runner : new InteractiveRunner(terminalHelper)
       row.result = await engine.run(plan, (event) => {
         if (event.kind !== 'data') return
         row.output += event.text

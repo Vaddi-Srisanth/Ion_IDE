@@ -115,22 +115,26 @@ test('native Run Console owns a real terminal and cleans up after a run', { skip
     const child = spawn(helper, ['80', '24', program, marker], { cwd: scratch })
     const closed = once(child, 'close')
     const timeout = setTimeout(() => { child.kill('SIGCONT'); child.kill('SIGTERM') }, 3000)
+    const controller = new AbortController()
+    const outputWritten = async () => {
+      while (!await access(marker).then(() => true, () => false)) {
+        await delay(10, undefined, { signal: controller.signal })
+      }
+    }
     let output = ''
     child.stdout.setEncoding('utf8').on('data', (text) => { output += text })
     child.stderr.resume()
     try {
-      let written = false
-      for (let attempt = 0; attempt < 100 && !written; attempt++) {
-        written = await access(marker).then(() => true, () => false)
-        if (!written) await delay(10)
-      }
-      assert.equal(written, true)
+      await Promise.race([outputWritten(), closed.then(([code, signal]) => {
+        throw new Error(`PTY helper closed before the fixture wrote output (${code ?? signal}).`)
+      })])
       // Keep the relay paused while the child reaches exit with unread tty bytes.
       await delay(100)
       child.kill('SIGCONT')
       assert.deepEqual(await closed, [0, null])
       assert.equal(output, 'fast stdout\r\nfast stderr\r\n')
     } finally {
+      controller.abort()
       child.kill('SIGCONT')
       child.kill('SIGTERM')
       await closed

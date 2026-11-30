@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,18 +11,19 @@ test('LSP process host rejects relative executables', async () => {
   await assert.rejects(() => LspProcess.start({ executable: 'node', args: [], cwd: process.cwd(), env: {}, root: null }, controller.signal),
     /absolute trusted path/)
 })
-test('LSP process host initializes, requests, and stops its owned process', async () => {
+test('LSP process host initializes, requests, and stops its owned process', async (t) => {
   const scratch = await mkdtemp(join(tmpdir(), 'ion-lsp-test-'))
   const trace: string[] = []
+  t.after(() => rm(scratch, { recursive: true, force: true }))
+  const host = await LspProcess.start({
+    executable: process.execPath,
+    args: [join(process.cwd(), 'test/fixtures/fake-lsp.cjs')],
+    cwd: scratch,
+    env: { ...process.env, ION_FAKE_LSP_LOG: join(scratch, 'methods.log') },
+    root: scratch,
+    trace: stage => { trace.push(stage) },
+  }, new AbortController().signal)
   try {
-    const host = await LspProcess.start({
-      executable: process.execPath,
-      args: [join(process.cwd(), 'test/fixtures/fake-lsp.cjs')],
-      cwd: scratch,
-      env: { ...process.env, ION_FAKE_LSP_LOG: join(scratch, 'methods.log') },
-      root: scratch,
-      trace: stage => { trace.push(stage) },
-    }, new AbortController().signal)
     assert.ok(host.pid)
     assert.deepEqual(await host.request('ion/echo', { ready: true }), { ready: true })
     const cancellation = new AbortController()
@@ -38,7 +40,7 @@ test('LSP process host initializes, requests, and stops its owned process', asyn
     ])
     assert.match(await readFile(join(scratch, 'methods.log'), 'utf8'), /initialized\n.*apply-rejected\n.*ion\/slow\n\$\/cancelRequest\n.*shutdown\nexit\n/s)
   } finally {
-    await rm(scratch, { recursive: true, force: true })
+    await host.stop()
   }
 })
 test('aborting startup cannot leave an LSP child alive', async () => {
@@ -55,8 +57,9 @@ test('aborting startup cannot leave an LSP child alive', async () => {
 
 test('LSP startup uses a separate bounded initialization deadline', async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'ion-lsp-deadline-'))
+  let host: LspProcess | undefined
   try {
-    const host = await LspProcess.start({
+    host = await LspProcess.start({
       executable: process.execPath,
       args: [join(process.cwd(), 'test/fixtures/fake-lsp.cjs')],
       cwd: scratch,
@@ -75,14 +78,15 @@ test('LSP startup uses a separate bounded initialization deadline', async () => 
       deadlines: { startupMs: 1_000, initializationMs: 25 },
     }, new AbortController().signal), /initialization timed out/)
   } finally {
-    await rm(scratch, { recursive: true, force: true })
+    try { await host?.stop() } finally { await rm(scratch, { recursive: true, force: true }) }
   }
 })
 
 test('LSP process host keeps a configured cold semantic deadline bounded and cancellable', async () => {
   const scratch = await mkdtemp(join(tmpdir(), 'ion-lsp-request-deadline-'))
+  let host: LspProcess | undefined
   try {
-    const host = await LspProcess.start({
+    host = await LspProcess.start({
       executable: process.execPath,
       args: [join(process.cwd(), 'test/fixtures/fake-lsp.cjs')],
       cwd: scratch,
@@ -91,10 +95,11 @@ test('LSP process host keeps a configured cold semantic deadline bounded and can
       deadlines: { requestMs: 200 },
     }, new AbortController().signal)
     assert.deepEqual(await host.request('ion/echo', { cold: true }), { cold: true })
-    await assert.rejects(() => host.request('ion/echo', { bounded: true }, 10), /request timed out/)
-    await host.stop()
+    await assert.rejects(host.request('ion/echo', { bounded: true }, 10), /request timed out/)
+    assert.equal(getEventListeners(host['lifecycle'].signal, 'abort').length, 0,
+      'Initialization plus successful and timed-out requests must release their close listeners.')
   } finally {
-    await rm(scratch, { recursive: true, force: true })
+    try { await host?.stop() } finally { await rm(scratch, { recursive: true, force: true }) }
   }
 })
 

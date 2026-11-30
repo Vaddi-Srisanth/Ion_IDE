@@ -197,13 +197,18 @@ export class LspProcess {
     const abort = () => cancellation.cancel()
     signal?.addEventListener('abort', abort, { once: true })
     if (signal?.aborted) cancellation.cancel()
+    const lifecycle = this.lifecycle.signal
+    let onClose: (() => void) | undefined
     const traceDefinition = method === 'textDocument/definition'
     if (traceDefinition) this.emit('definition-request')
     try {
       const response = await Promise.race([
         this.connection.sendRequest(method, params, cancellation.token),
-        new Promise<never>((_resolve, reject) => this.lifecycle.signal.addEventListener('abort',
-          () => reject(new Error('The language server connection closed.')), { once: true })),
+        new Promise<never>((_resolve, reject) => {
+          onClose = () => reject(new Error('The language server connection closed.'))
+          if (lifecycle.aborted) onClose()
+          else lifecycle.addEventListener('abort', onClose, { once: true })
+        }),
         new Promise<never>((_resolve, reject) => {
           timer = setTimeout(() => {
             cancellation.cancel()
@@ -216,6 +221,7 @@ export class LspProcess {
     } finally {
       clearTimeout(timer)
       signal?.removeEventListener('abort', abort)
+      if (onClose) lifecycle.removeEventListener('abort', onClose)
       cancellation.dispose()
     }
   }
