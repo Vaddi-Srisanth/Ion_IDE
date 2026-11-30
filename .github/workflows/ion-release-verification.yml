@@ -85,6 +85,15 @@ jobs:
           node scripts/test-notebook.mjs --edit --kernel-python "$RUNNER_TEMP/ion-notebook-fixture/bin/python"
       - run: npm run package:dmg
       - run: node scripts/verify-mac-release.mjs
+      - name: Fetch and verify the previous public macOS installer
+        run: |
+          image="$RUNNER_TEMP/Ion-IDE-0.9.9-mac-arm64.dmg"
+          curl --fail --location --silent --show-error 'https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.9.9/Ion-IDE-0.9.9-mac-arm64.dmg' --output "$image"
+          printf '%s  %s\n' 'febc133662f1fdcb56ad2e6c8ad794d5c8fd95e7feaf5ece0020874f1f55c9e4' "$image" | shasum -a 256 --check --status
+          printf 'ION_PREVIOUS_MAC_DMG=%s\n' "$image" >> "$GITHUB_ENV"
+          printf 'ION_PREVIOUS_MAC_VERSION=0.9.9\n' >> "$GITHUB_ENV"
+      - name: Verify in-place upgrade from the public macOS release
+        run: node scripts/test-mac-upgrade.mjs
       - run: node scripts/release-evidence.mjs record mac-arm64
       - name: Retain verified macOS installer (no public release)
         if: ${{ inputs.retain_installers }}

@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict'
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import { chromium } from 'playwright-core'
+import { requireVisibleDesktop, withScratch } from './desktop-harness.mjs'
+
+assert.equal(process.platform, 'darwin', 'Use a disposable native macOS runner.')
+requireVisibleDesktop()
+const execute = promisify(execFile)
+const run = (file, args, options = {}) => execute(file, args, { encoding: 'utf8', timeout: 30_000, ...options })
+const release = JSON.parse(await readFile('package.json', 'utf8'))
+const previousVersion = process.env.ION_PREVIOUS_MAC_VERSION ?? '0.9.9'
+const candidateDmg = resolve(process.argv[2] ?? `release/Ion-IDE-${release.version}-mac-arm64.dmg`)
+const previousDmg = resolve(process.argv[3] ?? process.env.ION_PREVIOUS_MAC_DMG ?? '')
+assert.ok(previousDmg && previousDmg !== resolve('.'), 'Pass the verified previous public DMG path.')
+
+async function waitFor(predicate, message, timeoutMs = 15_000) {
+  const deadline = performance.now() + timeoutMs
+  do {
+    if (await predicate()) return
+    await sleep(50)
+  } while (performance.now() < deadline)
+  throw new Error(message)
+}
+
+async function mount(image, mountpoint) {
+  await mkdir(mountpoint)
+  await run('/usr/bin/hdiutil', ['attach', '-readonly', '-nobrowse', '-noautoopen', '-mountpoint', mountpoint, image])
+  return join(mountpoint, 'Ion IDE.app')
+}
+
+async function launch(bundle, profile) {
+  const portFile = join(profile, 'DevToolsActivePort')
+  await rm(portFile, { force: true })
+  const executable = join(bundle, 'Contents/MacOS/Ion IDE')
+  const child = spawn(executable, [`--user-data-dir=${profile}`, '--remote-debugging-port=0'], {
+    stdio: 'ignore', env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined, NODE_OPTIONS: undefined },
+  })
+  let launchError
+  child.once('error', error => { launchError = error })
+  await waitFor(async () => {
+    if (launchError) throw launchError
+    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`Ion exited before startup (${child.exitCode ?? child.signalCode}).`)
+    return Boolean(await readFile(portFile, 'utf8').catch(() => ''))
+  }, 'Ion did not expose its local startup endpoint.')
+  const port = (await readFile(portFile, 'utf8')).split('\n')[0]
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10_000 })
+  const page = browser.contexts()[0].pages()[0]
+  assert.ok(page, 'Ion opened a renderer window.')
+  return { browser, child, page, portFile }
+}
+
+async function quit(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return
+  const closed = once(child, 'close')
+  child.kill('SIGTERM')
+  await Promise.race([closed, sleep(10_000).then(() => { throw new Error('Ion did not quit after SIGTERM.') })])
+}
+
+await withScratch('ion-mac-upgrade', async scratch => {
+  const oldMount = join(scratch, 'previous-dmg')
+  const newMount = join(scratch, 'candidate-dmg')
+  const appRoot = join(scratch, 'Applications')
+  const target = join(appRoot, 'Ion IDE.app')
+  const profile = join(scratch, 'User Profile café')
+  const workspace = join(scratch, 'Existing Workspace')
+  const source = join(workspace, 'preserved.c')
+  const stageBase = join(appRoot, `.ion-update-${process.pid}`)
+  const stage = `${stageBase}.noindex`
+  const expected = { version: 1, settings: { autoSave: false, openFullScreen: false },
+    recents: [{ path: workspace, name: 'Existing Workspace', kind: 'folder', lastOpened: 1 }] }
+  let oldAttached = false
+  let newAttached = false
+  let oldApp
+  let browser
+  let helper
+  try {
+    const previousBundle = await mount(previousDmg, oldMount)
+    oldAttached = true
+    const candidateBundle = await mount(candidateDmg, newMount)
+    newAttached = true
+    const plistVersion = async bundle => (await run('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', join(bundle, 'Contents/Info.plist')])).stdout.trim()
+    assert.equal(await plistVersion(previousBundle), previousVersion)
+    assert.equal(await plistVersion(candidateBundle), release.version)
+    await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', previousBundle])
+    await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', candidateBundle])
+    await mkdir(appRoot)
+    await mkdir(profile)
+    await mkdir(join(profile, 'updates'), { recursive: true })
+    await mkdir(workspace)
+    await writeFile(source, '# Profile survives an in-place Ion upgrade.\n')
+    await writeFile(join(profile, 'preferences.json'), JSON.stringify(expected))
+    await run('/usr/bin/ditto', [previousBundle, target])
+    await mkdir(stageBase, { mode: 0o700 })
+    await rename(stageBase, stage)
+    await chmod(stage, 0o700)
+    await run('/usr/bin/ditto', [candidateBundle, join(stage, 'Ion IDE.app')])
+
+    const initial = await launch(target, profile)
+    oldApp = initial.child
+    browser = initial.browser
+    assert.equal((await initial.page.evaluate(() => window.ion.updates.status())).current, previousVersion)
+    const oldPreferences = await initial.page.evaluate(() => window.ion.getPreferences())
+    assert.equal(oldPreferences.settings.autoSave, false)
+    assert.ok(oldPreferences.recents.some(entry => entry.path === workspace))
+    const identity = await lstat(target, { bigint: true })
+    const updateHelper = join(target, 'Contents/Resources/ion-update')
+    const helperArgs = ['--protocol', '1', '--parent', String(oldApp.pid), '--target', target, '--stage', stage,
+      '--version', release.version, '--profile', profile, '--device', String(identity.dev), '--inode', String(identity.ino)]
+    helper = spawn(updateHelper, helperArgs, { stdio: ['ignore', 'pipe', 'pipe'] })
+    let stdout = '', stderr = ''
+    helper.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk })
+    helper.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk })
+    const helperClosed = once(helper, 'close')
+    await waitFor(() => {
+      if (helper.exitCode !== null || helper.signalCode !== null) throw new Error(`Previous-version updater exited before READY: ${stderr}`)
+      return stdout.includes('READY')
+    }, 'Previous-version updater did not reach READY.')
+    await rm(initial.portFile, { force: true })
+    await browser.close()
+    browser = undefined
+    await quit(oldApp)
+    oldApp = undefined
+    const helperResult = await Promise.race([helperClosed, sleep(120_000).then(() => { throw new Error('In-place upgrade helper timed out.') })])
+    assert.equal(helperResult[0], 0, stderr)
+    assert.equal(await plistVersion(target), release.version)
+    await waitFor(async () => Boolean(await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')),
+      'The updated application did not restart with the preserved profile.')
+    const port = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 10_000 })
+    const page = browser.contexts()[0].pages()[0]
+    assert.equal((await page.evaluate(() => window.ion.updates.status())).current, release.version)
+    const newPreferences = await page.evaluate(() => window.ion.getPreferences())
+    assert.equal(newPreferences.settings.autoSave, false)
+    assert.ok(newPreferences.recents.some(entry => entry.path === workspace))
+    assert.deepEqual(JSON.parse(await readFile(join(profile, 'preferences.json'), 'utf8')).settings, expected.settings)
+    assert.equal(await readFile(source, 'utf8'), '# Profile survives an in-place Ion upgrade.\n')
+    const receipt = JSON.parse(await readFile(join(profile, 'updates/result.json'), 'utf8'))
+    assert.equal(receipt.state, 'installed')
+    assert.equal(receipt.version, release.version)
+    assert.ok((await lstat(join(profile, 'updates/rollback.zip'))).size > 0)
+    console.log(`PASS actual public ${previousVersion} macOS app upgraded in place to ${release.version}; settings, workspace recents and user files survived.`)
+  } finally {
+    await browser?.close().catch(() => {})
+    if (oldApp && oldApp.exitCode === null && oldApp.signalCode === null) oldApp.kill('SIGTERM')
+    if (helper && helper.exitCode === null && helper.signalCode === null) helper.kill('SIGTERM')
+    if (newAttached) await run('/usr/bin/hdiutil', ['detach', newMount, '-quiet']).catch(() => {})
+    if (oldAttached) await run('/usr/bin/hdiutil', ['detach', oldMount, '-quiet']).catch(() => {})
+  }
+})
