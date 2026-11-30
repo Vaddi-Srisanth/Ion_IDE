@@ -11,7 +11,7 @@ on:
       suite:
         description: Diagnostic repetition or full application release gates
         type: choice
-        options: ['diagnostic', 'release', 'all', 'performance', 'follow-up', 'git-checks', 'startup']
+        options: ['diagnostic', 'release', 'all', 'performance', 'follow-up', 'git-checks', 'startup', 'endurance-smoke', 'endurance']
         default: 'diagnostic'
       samples:
         description: Warm attempts per lane per isolated runner
@@ -99,3 +99,64 @@ jobs:
   paired-startup-verification:
     if: inputs.suite == 'startup'
     uses: ./.github/workflows/paired-startup-verification.yml
+  native-endurance:
+    if: inputs.suite == 'endurance' || inputs.suite == 'endurance-smoke'
+    name: Native development endurance (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: darwin
+            arch: arm64
+          - os: windows-2025
+            platform: win32
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.suite == 'endurance' && 145 || 20 }}
+    concurrency:
+      group: ion-native-endurance-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: false
+    env:
+      ION_SOAK_SECONDS: ${{ inputs.suite == 'endurance' && '7200' || '60' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.2
+          cache: npm
+      - run: node scripts/release-evidence.mjs checkout
+      - name: Verify the native architecture
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node -e "const a=require('node:assert/strict');a.equal(process.platform,process.env.EXPECTED_PLATFORM);a.equal(process.arch,process.env.EXPECTED_ARCH)"
+      - name: Configure MinGW-w64 GCC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gcc = 'C:\mingw64\bin'
+          if (!(Test-Path (Join-Path $gcc 'gcc.exe'))) { throw 'MinGW-w64 GCC is unavailable.' }
+          $gcc >> $env:GITHUB_PATH
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm run build
+      - name: Run the editor, Git and project test workload
+        shell: bash
+        run: |
+          npm run bench:development -- --trials 1 --soak-seconds "$ION_SOAK_SECONDS" --soak-pause-ms 12000 --out performance-results/native-endurance.json
+          node -e 'const a=require("node:assert/strict"), r=require("./performance-results/native-endurance.json"), s=r.samples.candidate[0]; a.equal(r.complete,true); a.equal(s.complete,true); a.equal(s.cleanupVerified,true); a.equal(s.cleanupScope,"process-family-exit"); a.ok(s.soak.length >= 3); a.ok(s.soakElapsedMs >= Number(process.env.ION_SOAK_SECONDS) * 1000)'
+      - name: Collect bounded sanitized evidence
+        if: always()
+        shell: bash
+        run: node scripts/collect-release-gate-evidence.mjs --rootperformance performance-results --out "$RUNNER_TEMP/ion-endurance-safe"
+      - name: Upload endurance receipts
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ion-endurance-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ion-endurance-safe/**
+          if-no-files-found: error
+          retention-days: 14

@@ -10,17 +10,22 @@ import { developmentFixture, fixtureRunnerProtocol, processTree, testSpec, waitF
 
 const { values } = parseArgs({ options: { target: { type: 'string', default: 'dist' }, baseline: { type: 'string' },
   trials: { type: 'string', default: '3' }, 'soak-seconds': { type: 'string', default: '60' },
+  'soak-pause-ms': { type: 'string', default: '750' },
   out: { type: 'string', default: 'performance-results/development-workflows.json' },
   'alternate-order': { type: 'boolean', default: false },
   'allow-unavailable-baseline': { type: 'boolean', default: false } } })
 const trials = Number(values.trials)
 const soakSeconds = Number(values['soak-seconds'])
+const soakPauseMs = Number(values['soak-pause-ms'])
 assert.ok(Number.isInteger(trials) && trials >= 1 && trials <= 8)
 assert.ok(Number.isInteger(soakSeconds) && soakSeconds >= 0 && soakSeconds <= 14_400)
+assert.ok(Number.isInteger(soakPauseMs) && soakPauseMs >= 0 && soakPauseMs <= 60_000)
 const win = process.platform === 'win32'
 assert.ok(win || process.platform === 'darwin', 'Use a native macOS or Windows desktop for this benchmark.')
 const execute = promisify(execFile)
 const mb = 1024 ** 2
+// Each C case can use the full compile and program limits plus native cleanup.
+const cCaseBudgetMs = 15_000 + 5_000 + 4_000
 const candidate = await artifact(values.target)
 const baseline = values.baseline ? await artifact(values.baseline) : undefined
 const output = resolve(values.out)
@@ -30,7 +35,7 @@ const report = {
   complete: false,
   time: new Date().toISOString(), host: { platform: process.platform, arch: process.arch, release: release(),
     cpu: cpus()[0]?.model, ramBytes: totalmem() },
-  protocol: { trials, soakSeconds, idleMs: 1_400, fixture: '1000 files, 10 open tabs, 7,000-line diff, 4 C cases',
+  protocol: { trials, soakSeconds, soakPauseMs, idleMs: 1_400, fixture: '1000 files, 10 open tabs, 7,000-line diff, 4 C cases',
     fixtureRunner: fixtureRunnerProtocol, order: values['alternate-order'] ? 'alternating-baseline-first-candidate-first' : 'baseline-first',
     memory: win ? 'summed working set and private bytes, per-process CIM and Get-Process counters' : 'summed RSS and per-process macOS-attributed footprint',
     cpu: 'delta over settled samples as percent of a logical core. CPU in processes that exit between probes is excluded.',
@@ -66,6 +71,17 @@ await withScratch('development-bench', async (scratch) => {
     const first = await snapshot(session)
     await sleep(report.protocol.idleMs)
     return withCpu(first, await snapshot(session))
+  }
+  async function closeAndVerify(session) {
+    try {
+      const beforeClose = await processTree(session)
+      assert.equal(beforeClose.rootAlive, true, 'Process probe did not identify the running benchmark app.')
+    } finally {
+      await close(session)
+    }
+    assert.equal(session.appProcess.exitCode, 0, 'Benchmark app did not exit normally.')
+    assert.equal(session.appProcess.signalCode, null, 'Benchmark app was terminated by a signal.')
+    await eventually(async () => (await processTree(session)).members.length === 0, 'The observed app process family did not exit.')
   }
   async function marker(page, action, waitFor) {
     const started = performance.now()
@@ -122,7 +138,7 @@ await withScratch('development-bench', async (scratch) => {
     const first = await launch(target, profile)
     const freshMs = first.startupMs
     if (first.startupPhases) result.freshStartupPhases = first.startupPhases
-    await close(first)
+    await closeAndVerify(first)
     session = await launch(target, profile)
     const { app, page } = session
     Object.assign(result, { freshMs, warmMs: session.startupMs,
@@ -189,12 +205,18 @@ await withScratch('development-bench', async (scratch) => {
         const tests = page.getByTestId('project-tests')
         const selection = tests.getByTestId('project-test-selection')
         const status = tests.getByTestId('project-suite-status')
+        const stop = tests.getByTestId('project-stop-suite')
+        const done = tests.getByRole('button', { name: 'Done', exact: true })
+        const assertOutcome = async (expected, cases) => {
+          await stop.waitFor({ state: 'detached', timeout: cases * cCaseBudgetMs })
+          assert.match((await status.textContent()) ?? '', expected)
+        }
         await testButton.click()
         await selection.waitFor()
         await capture('testDialogIdle')
         const started = performance.now()
         await tests.getByTestId('project-run-suite').click()
-        await tests.getByTestId('project-stop-suite').waitFor()
+        await stop.waitFor()
         let running
         const hasProgram = ({ members }) => members.some(({ name }) => /^program(?:\.exe)?$/i.test(name))
         result.suiteLaunchTrace = []
@@ -216,17 +238,19 @@ await withScratch('development-bench', async (scratch) => {
         await sleep(350)
         const latest = await snapshot(session)
         result.suiteActive = hasProgram(latest) ? withCpu(running, latest) : running
-        await status.filter({ hasText: /2 passed.*1 failed.*1 unable/ }).waitFor()
+        await assertOutcome(/2 passed.*1 failed.*1 unable/, spec.tests.length)
         result.suiteMs = performance.now() - started
-        await tests.getByRole('button', { name: 'Done', exact: true }).click()
+        await done.click()
         await waitForChildren(session, children => children.every(({ name }) => /^(?:conhost|openconsole)\.exe$/i.test(name)),
           'A development subprocess remained after the suite.')
         await capture('suiteClosed')
 
         if (index === trials - 1 && soakSeconds) {
           const began = performance.now()
+          const until = began + soakSeconds * 1000
+          result.phase = 'soak'
           result.soak = []
-          while (performance.now() - began < soakSeconds * 1000) {
+          while (performance.now() < until) {
             const input = await responsiveness(page, project)
             const gitMs = await marker(page, () => gitButton.click(), () => gitReady.waitFor())
             await gitButton.click()
@@ -234,11 +258,16 @@ await withScratch('development-bench', async (scratch) => {
             await testButton.click()
             await selection.selectOption('pass')
             const testMs = await marker(page, () => tests.getByTestId('project-run-suite').click(),
-              () => status.filter({ hasText: /1 passed/ }).waitFor())
-            await tests.getByRole('button', { name: 'Done', exact: true }).click()
+              () => assertOutcome(/1 passed.*0 failed.*0 unable/, 1))
+            await done.click()
             result.soak.push({ second: (performance.now() - began) / 1000, gitMs, testMs, input, ...(await snapshot(session)) })
-            await sleep(750)
+            if (result.soak.length % 25 === 0) {
+              console.log(`${label}: ${result.soak.length} soak rounds in ${Math.round((performance.now() - began) / 1000)} seconds`)
+              await writeFile(output, JSON.stringify(report, null, 2) + '\n')
+            }
+            await sleep(Math.min(soakPauseMs, Math.max(0, until - performance.now())))
           }
+          result.soakElapsedMs = performance.now() - began
         }
       }
       assert.deepEqual(session.errors, [])
@@ -259,12 +288,20 @@ await withScratch('development-bench', async (scratch) => {
     } finally {
       try {
         if (session) {
-          await close(session)
+          try {
+            const tests = session.page.getByTestId('project-tests')
+            if (primaryError && !session.page.isClosed() && await tests.isVisible()) {
+              const stop = tests.getByTestId('project-stop-suite')
+              if (await stop.isVisible() && await stop.isEnabled()) await stop.click()
+              await stop.waitFor({ state: 'detached' })
+              await tests.getByRole('button', { name: 'Done', exact: true }).click()
+            }
+          } finally {
+            await closeAndVerify(session)
+          }
           result.cleanupExitCode = session.appProcess.exitCode
           result.cleanupSignal = session.appProcess.signalCode
-          result.cleanupScope = 'main-process-exit'
-          assert.equal(result.cleanupExitCode, 0, 'Benchmark app did not exit normally.')
-          assert.equal(result.cleanupSignal, null, 'Benchmark app was terminated by a signal.')
+          result.cleanupScope = 'process-family-exit'
           result.cleanupVerified = true
         }
       } catch (cleanupError) {
