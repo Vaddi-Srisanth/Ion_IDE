@@ -125,8 +125,11 @@
       "dompurify": "3.4.17"
     },
     "@electron/asar": {
-      "glob": "14.0.4",
+      "glob": "14.0.6",
       "minimatch": "11.0.5"
+    },
+    "@malept/cross-spawn-promise": {
+      "cross-spawn": "7.1.0"
     }
   }
 }
