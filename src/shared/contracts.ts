@@ -81,6 +81,7 @@ export interface Settings {
   keepRunOutput: boolean
   learningLens: boolean
   copilotProvider: 'github' | 'custom'
+  aiMultiFileContext: boolean
   notebookKernelLifetime: NotebookKernelLifetime
   auxiliaryWidth: number
   explorerWidth: number
@@ -112,6 +113,7 @@ export const defaultSettings: Readonly<Settings> = {
   keepRunOutput: false,
   learningLens: true,
   copilotProvider: 'github',
+  aiMultiFileContext: false,
   notebookKernelLifetime: 'tab',
   auxiliaryWidth: 325,
   explorerWidth: 240,

@@ -480,6 +480,10 @@ svg { flex: none; }
 .ai-test-msg.error { color: var(--danger); }
 .ai-test-msg.testing { color: var(--muted); }
 .setting-hint { color: var(--muted); font-size: 11px; margin: 0; }
+.device-code-dialog { padding: 8px 4px; display: grid; gap: 10px; }
+.device-code { font: 700 26px var(--mono); letter-spacing: .18em; text-align: center; color: var(--ink);
+  padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; user-select: all; }
+.device-code-hint { color: var(--muted); font-size: 11px; margin: 0; }
 
 .problems-content { overflow: auto; min-height: 0; padding: 8px 12px; }
 .problems-count, .problem-lens-label {

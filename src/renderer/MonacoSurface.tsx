@@ -161,10 +161,12 @@ export default function MonacoSurface({
   const sourceHiddenRef = useRef(sourceHidden);
   const copilotActiveRef = useRef(copilotActive);
   const copilotTabRef = useRef(tab);
+  const copilotMultiFileRef = useRef(settings.aiMultiFileContext);
   const activeFormat = useRef<AbortController | null>(null);
   sourceHiddenRef.current = sourceHidden;
   copilotActiveRef.current = copilotActive;
   copilotTabRef.current = tab;
+  copilotMultiFileRef.current = settings.aiMultiFileContext;
   useEffect(() => {
     if (sourceHidden) activeFormat.current?.abort('view');
   }, [sourceHidden]);
@@ -236,9 +238,15 @@ export default function MonacoSurface({
           controller.abort(); void window.ion.copilot.cancelCompletion(requestId).catch(() => {})
         });
         try {
+          // Opt-in multi-file context: other open file models, bounded here and
+          // secret-excluded + re-bounded in main before any provider request.
+          const extraContext = copilotMultiFileRef.current
+            ? editor.getModels().filter(other => other !== model && !other.isDisposed() && other.uri.scheme === 'file')
+              .slice(0, 3).map(other => ({ uri: other.uri.toString(), languageId: other.getLanguageId(), text: other.getValue().slice(0, 8000) }))
+            : undefined;
           const result = await window.ion.copilot.complete(requestId, { uri: Uri.file(currentTab.path).toString(), languageId: model.getLanguageId(),
             version: model.getVersionId(), text: model.getValue() }, { line: position.lineNumber - 1, character: position.column - 1 },
-          context.triggerKind === languages.InlineCompletionTriggerKind.Explicit ? 1 : 2);
+          context.triggerKind === languages.InlineCompletionTriggerKind.Explicit ? 1 : 2, extraContext);
           // Strict stale-completion protection: only surface a suggestion that still
           // matches the exact model version it was computed against. Version-drift
           // reconciliation would require proving the insertion range and surrounding

@@ -236,6 +236,11 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
           </select>
         </div>
         {settings.copilotProvider === 'custom' && <AiProviderSettings/>}
+        {settings.copilotProvider === 'custom' && <label className="setting">
+          <span><b>Multi-file context</b><small>Send a few nearby open files to your provider for better suggestions. Off by default; files that look like secrets (.env, keys) are excluded and obvious secrets are redacted.</small></span>
+          <input type="checkbox" checked={settings.aiMultiFileContext} data-testid="ai-multifile"
+            onChange={(event) => onChange({ aiMultiFileContext: event.target.checked })}/>
+        </label>}
       </div>
 
       <div className="settings-group">

@@ -58,6 +58,7 @@ type Dialog =
   | { kind: 'close-tab'; id: string; name: string }
   | { kind: 'close-window' }
   | { kind: 'close-workspace-draft' }
+  | { kind: 'copilot-code'; code: string }
   | { kind: 'reload'; id: string; name: string; dirty: boolean };
 
 async function loadPanel(mode: OptionalPanel) {
@@ -333,9 +334,15 @@ export function App() {
   }, [bridge, notify]);
   const signInCopilot = useCallback(async () => {
     try {
-      const status = await bridge.copilot.beginSignIn();
+      const { userCode } = await bridge.copilot.beginSignIn();
+      setDialog({ kind: 'copilot-code', code: userCode });
+      const status = await bridge.copilot.finishSignIn();
+      setDialog((current) => current?.kind === 'copilot-code' ? null : current);
       notify(status.user ? `GitHub Copilot signed in as ${status.user}.` : `GitHub Copilot: ${status.status}.`);
-    } catch (reason) { if (!/cancelled/i.test(errorMessage(reason))) notify(errorMessage(reason), true); }
+    } catch (reason) {
+      setDialog((current) => current?.kind === 'copilot-code' ? null : current);
+      if (!/cancelled/i.test(errorMessage(reason))) notify(errorMessage(reason), true);
+    }
   }, [bridge, notify]);
   const signOutCopilot = useCallback(async () => {
     try { const status = await bridge.copilot.signOut(); notify(status.user ? `Signed out of GitHub Copilot (${status.user}).` : 'Signed out of GitHub Copilot.'); }
@@ -2039,6 +2046,13 @@ export function App() {
         {screen === 'welcome' && <span className="welcome-status"><Icon name="keyboard" size={14}/> {hint('new-file', 'New File')} <span>·</span> {hint('open-file', 'Open File')}</span>}
       </footer>
 
+      {dialog?.kind === 'copilot-code' && <Modal title="Sign in to GitHub Copilot" onClose={() => setDialog(null)}>
+        <div className="device-code-dialog">
+          <p>Enter this one-time code at <b>github.com/login/device</b> (opened in your browser):</p>
+          <div className="device-code" data-testid="copilot-device-code">{dialog.code}</div>
+          <p className="device-code-hint">Ion finishes sign-in automatically once you authorize — keep this open. You can close it to cancel.</p>
+        </div>
+      </Modal>}
       {onboarding && <Onboarding replay={onboarding === 'replay'} onClose={dismissOnboarding}
         onStart={() => { dismissOnboarding(); chooseStarter(); }}
         onOpenFolder={() => { setMode('free'); openFolder(); }}

@@ -20,6 +20,7 @@ import { entryName, fileText, isWithin, maxFileBytes, revision, workspaceRootLab
 import { fileMutations } from './file-mutations'
 import { readMarkdownImage, resolveMarkdownLink } from './markdown-assets'
 import { installMenu } from './menu'
+import { registerLeetcodeIpc } from './practice/leetcode-ipc'
 import { PreferenceStore } from './preferences'
 import { quickOpenQuery, searchWorkspace } from './quick-open'
 import { RecoveryStore } from './recovery'
@@ -257,14 +258,6 @@ let projectHandlers: ReturnType<typeof import('./projects/ipc').createProjectHan
 let sharedProviderVault: Promise<ProviderVault> | undefined
 function providerVault(): Promise<ProviderVault> {
   return sharedProviderVault ??= import('./provider-vault').then(({ createProviderVault }) => createProviderVault(app.getPath('userData')))
-}
-let leetcodeSessionInstance: Promise<import('./practice/leetcode-session').LeetCodeSession> | undefined
-function leetcodeSession() {
-  return leetcodeSessionInstance ??= import('./practice/leetcode-session').then(({ LeetCodeSession }) => new LeetCodeSession())
-}
-async function leetcodeClient() {
-  const { LeetCodeClient } = await import('./practice/leetcode-client')
-  return new LeetCodeClient(await leetcodeSession())
 }
 const projects = () => import('./projects/ipc').then(({ createProjectHandlers }) => projectHandlers ??= createProjectHandlers({
   profile: () => app.getPath('userData'),
@@ -1464,11 +1457,13 @@ function registerIpc(): void {
     if (!current || current.target !== target || current.kind !== 'github') throw new Error('Sign-in applies only to GitHub Copilot. Enable it first.')
     const { userCode } = await current.client.beginSignIn(current.controller.signal)
     await shell.openExternal('https://github.com/login/device')
-    const answer = await dialog.showMessageBox(target, {
-      type: 'info', buttons: ['Cancel', 'I’ve authorized Copilot'], defaultId: 0, cancelId: 0,
-      message: 'Sign in to GitHub Copilot', detail: `Enter this one-time code on GitHub: ${userCode}\n\nIon will finish sign-in only after you confirm here. The code is valid only for this device-flow request.`,
-    })
-    if (answer.response !== 1 || copilotSession !== current || target !== window) throw new Error('GitHub Copilot sign-in was cancelled.')
+    // Show the code non-modally in the renderer; the renderer then calls finish,
+    // which polls GitHub's device flow and resolves once the user authorizes.
+    return { userCode }
+  })
+  handle('copilot-finish-sign-in', async target => {
+    const current = copilotSession
+    if (!current || current.target !== target || current.kind !== 'github') throw new Error('Enable GitHub Copilot first.')
     return current.client.finishSignIn(current.controller.signal)
   })
   handle('copilot-sign-out', async target => {
@@ -1476,7 +1471,7 @@ function registerIpc(): void {
     if (!current || current.target !== target || current.kind !== 'github') throw new Error('Sign-in applies only to GitHub Copilot. Enable it first.')
     return current.client.signOut(current.controller.signal)
   })
-  handle('copilot-complete', async (target, requestId, documentValue, at, triggerKind) => {
+  handle('copilot-complete', async (target, requestId, documentValue, at, triggerKind, context) => {
     const current = copilotSession
     if (!current || current.target !== target || typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId)
       || pendingCopilotRequests.size >= 8 || !documentValue || typeof documentValue !== 'object') throw new Error('Enable inline completions first.')
@@ -1492,7 +1487,7 @@ function registerIpc(): void {
       const position = at as import('./copilot/client').CopilotPosition
       if (current.kind === 'custom') {
         const { requestCustomCompletion } = await import('./copilot/custom')
-        return await requestCustomCompletion(await providerVault(), document, position, requestController.signal)
+        return await requestCustomCompletion(await providerVault(), document, position, requestController.signal, undefined, context)
       }
       return await current.client.complete(document, position, triggerKind as 1 | 2, requestController.signal)
     } finally { pendingCopilotRequests.delete(requestId) }
@@ -1509,15 +1504,7 @@ function registerIpc(): void {
   handle('copilot-accepted', async (target, id) => {
     if (copilotSession?.target === target && copilotSession.kind === 'github' && typeof id === 'string') await copilotSession.client.accepted(id)
   })
-  handle('leetcode-status', async () => (await leetcodeSession()).status())
-  handle('leetcode-sign-in', async target => (await leetcodeSession()).signIn(target))
-  handle('leetcode-sign-out', async () => (await leetcodeSession()).signOut())
-  handle('leetcode-list', async (_target, filters) => (await leetcodeClient()).list((filters ?? {}) as import('../shared/leetcode').LeetCodeFilters))
-  handle('leetcode-get', async (_target, slug) => (await leetcodeClient()).get(String(slug)))
-  handle('leetcode-run', async (_target, slug, langSlug, code, input) =>
-    (await leetcodeClient()).run(String(slug), String(langSlug), String(code), String(input ?? '')))
-  handle('leetcode-submit', async (_target, slug, langSlug, code) =>
-    (await leetcodeClient()).submit(String(slug), String(langSlug), String(code)))
+  registerLeetcodeIpc(handle)
   handle('get-preferences', async () => {
     const result = await preferences.get()
     applyProfile(result.settings.resourceProfile)

@@ -2,6 +2,8 @@ export interface CopilotPosition { line: number; character: number }
 export interface CopilotDocument { uri: string; languageId: string; version: number; text: string }
 export interface CopilotInlineCompletion { id: string; text: string; range: { start: CopilotPosition; end: CopilotPosition }; version: number }
 export interface CopilotStatus { kind: 'Normal' | 'Error' | 'Warning' | 'Inactive'; message: string; busy: boolean }
+/** Additional open-file snippets sent only to a custom provider when multi-file context is opted into. */
+export interface CopilotContextFile { uri: string; languageId: string; text: string }
 
 /** Which engine powers inline completions: official GitHub Copilot, or the user's own OpenAI-compatible key. */
 export type CopilotProviderKind = 'github' | 'custom'
@@ -15,10 +17,13 @@ export interface CopilotBridge {
   cancelTest(): Promise<void>
   deactivate(): Promise<void>
   status(): Promise<CopilotStatus>
-  beginSignIn(): Promise<{ status: string; user?: string }>
+  /** Starts the GitHub device flow, opens the browser, and returns the one-time code to show the user. */
+  beginSignIn(): Promise<{ userCode: string }>
+  /** Resolves once the user authorizes on GitHub (polls the device flow); no manual confirmation needed. */
+  finishSignIn(): Promise<{ status: string; user?: string }>
   signOut(): Promise<{ status: string; user?: string }>
   closeDocument(): Promise<void>
-  complete(requestId: string, document: CopilotDocument, position: CopilotPosition, triggerKind: 1 | 2): Promise<CopilotInlineCompletion[]>
+  complete(requestId: string, document: CopilotDocument, position: CopilotPosition, triggerKind: 1 | 2, context?: CopilotContextFile[]): Promise<CopilotInlineCompletion[]>
   cancelCompletion(requestId: string): Promise<void>
   shown(id: string): Promise<void>
   partiallyAccepted(id: string, acceptedLength: number): Promise<void>

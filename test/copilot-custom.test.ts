@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ProviderVault } from '../src/main/projects/provider'
-import { requestCustomCompletion, testCustomProvider } from '../src/main/copilot/custom'
+import { prepareCustomContext, requestCustomCompletion, testCustomProvider } from '../src/main/copilot/custom'
 
 const key = 'synthetic-completion-key-not-a-real-credential'
 const credentials = {
@@ -63,6 +63,32 @@ test('custom completion refuses output that echoes the configured key', async ()
     const vault = await makeVault(dir)
     const fetchStub = (async () => reply('leaked ' + key)) as typeof fetch
     await assert.rejects(requestCustomCompletion(vault, doc, at, new AbortController().signal, fetchStub), /echoed/)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('multi-file context excludes secret-looking files and redacts secret lines', () => {
+  const prepared = prepareCustomContext([
+    { uri: 'file:///work/util.py', languageId: 'python', text: 'def helper():\n    return 1\n' },
+    { uri: 'file:///work/.env', languageId: 'text', text: 'API_KEY=abcd1234' },
+    { uri: 'file:///work/config.py', languageId: 'python', text: 'password = "hunter2"\nx = 1\n' },
+  ], 'file:///work/main.py')
+  assert.equal(prepared.length, 2)
+  assert.equal(prepared.some(file => file.path.includes('.env')), false)
+  const config = prepared.find(file => file.path.includes('config.py'))!
+  assert.equal(config.text.includes('hunter2'), false)
+  assert.equal(config.text.includes('x = 1'), true)
+})
+
+test('multi-file context reaches the request body only when supplied', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ion-custom-'))
+  try {
+    const vault = await makeVault(dir)
+    let body = ''
+    const fetchStub = (async (_url: string | URL | Request, init?: RequestInit) => { body = String(init!.body); return reply('ok') }) as typeof fetch
+    await requestCustomCompletion(vault, doc, at, new AbortController().signal, fetchStub,
+      [{ uri: 'file:///work/util.py', languageId: 'python', text: 'def helper():\n    return 1\n' }])
+    assert.equal(body.includes('util.py'), true)
+    assert.equal(body.includes('def helper'), true)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 

@@ -1,6 +1,36 @@
 import { randomUUID } from 'node:crypto'
-import type { CopilotDocument, CopilotInlineCompletion, CopilotPosition } from '../../shared/copilot'
+import type { CopilotContextFile, CopilotDocument, CopilotInlineCompletion, CopilotPosition } from '../../shared/copilot'
 import type { ProviderVault } from '../projects/provider'
+
+const contextFileLimit = 3
+const contextBytesPerFile = 4096
+const secretPathPattern = /(?:^|\/)\.env(?:\.|$)|\.(?:pem|key|p12|pfx|keystore|crt)$|(?:^|\/)(?:secrets?|credentials?|id_rsa|id_ed25519)(?:[._/-]|$)|(?:^|\/)\.(?:npmrc|pypirc|netrc|aws|ssh|gnupg)(?:\/|$)/i
+const secretLinePattern = /(?:api[_-]?key|secret|password|passwd|\btoken\b|authorization|bearer\s|private[_-]?key|AKIA[A-Z0-9]{16}|-----BEGIN)/i
+
+/** Drop lines that look secret-bearing, then cap the bytes. Best-effort, not a guarantee. */
+function redactSnippet(text: string, maxBytes: number): string {
+  const kept = text.split(/\r\n|\r|\n/).filter(line => !secretLinePattern.test(line)).join('\n')
+  return Buffer.byteLength(kept) > maxBytes ? kept.slice(0, maxBytes) : kept
+}
+
+/** Bound and secret-exclude renderer-supplied open-file context before it is sent to the user's provider. */
+export function prepareCustomContext(context: unknown, excludeUri: string): { path: string; languageId: string; text: string }[] {
+  if (!Array.isArray(context)) return []
+  const out: { path: string; languageId: string; text: string }[] = []
+  for (const raw of context) {
+    if (out.length >= contextFileLimit) break
+    const file = raw as Partial<CopilotContextFile> | null
+    if (!file || typeof file.uri !== 'string' || file.uri === excludeUri || typeof file.text !== 'string') continue
+    let path: string
+    try { const url = new URL(file.uri); if (url.protocol !== 'file:') continue; path = decodeURIComponent(url.pathname) } catch { continue }
+    if (secretPathPattern.test(path)) continue
+    const text = redactSnippet(file.text, contextBytesPerFile)
+    if (!text.trim()) continue
+    const languageId = typeof file.languageId === 'string' && /^[A-Za-z0-9_+.-]{1,64}$/.test(file.languageId) ? file.languageId : 'text'
+    out.push({ path: path.split('/').slice(-2).join('/'), languageId, text })
+  }
+  return out
+}
 
 /**
  * Custom inline completions from the user's own OpenAI-compatible provider,
@@ -80,13 +110,18 @@ export async function testCustomProvider(vault: ProviderVault, signal: AbortSign
 }
 
 export async function requestCustomCompletion(vault: ProviderVault, document: CopilotDocument, at: CopilotPosition,
-  signal: AbortSignal, request: typeof fetch = fetch): Promise<CopilotInlineCompletion[]> {
+  signal: AbortSignal, request: typeof fetch = fetch, context?: unknown): Promise<CopilotInlineCompletion[]> {
   const settings = await vault.get()
   if (!settings.hasKey || !settings.model) throw new Error('Configure a provider base URL, model, and API key for custom completions.')
   const options = await vault.unlock(settings)
   if (!apiKeyPattern.test(options.apiKey)) throw new Error('The saved provider key cannot be used for custom completions.')
   const { prefix, suffix } = splitAtCursor(document.text, at)
-  const userContent = `Language: ${document.languageId}\n<PREFIX>\n${prefix}\n<CURSOR>\n${suffix}\n</SUFFIX>`
+  const extra = prepareCustomContext(context, document.uri)
+  const contextBlock = extra.length
+    ? 'Nearby open files for context only (do not repeat them):\n'
+      + extra.map(file => `<FILE path="${file.path}" lang="${file.languageId}">\n${file.text}\n</FILE>`).join('\n') + '\n\n'
+    : ''
+  const userContent = contextBlock + `Language: ${document.languageId}\n<PREFIX>\n${prefix}\n<CURSOR>\n${suffix}\n</SUFFIX>`
   if (userContent.includes(options.apiKey)) throw new Error('Remove the configured API key from the source before requesting completions.')
   let response: Response
   try {

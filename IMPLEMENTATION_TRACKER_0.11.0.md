@@ -21,13 +21,13 @@ Do **not** package or publish 0.11.0 until the user authorizes. Preserve install
 - [x] **LeetCode cookies** — rewritten to a dedicated persistent partition session (`persist:ion-leetcode`); Electron owns the cookie jar, requests go through `session.fetch`, Ion reads only the non-secret `csrftoken` to echo as header. No safeStorage file, no manual session-cookie storage. *(Implemented.)*
 - [x] **LeetCode ToS/anti-bot** — documented in `leetcode-session.ts`: acts only as the signed-in user's own client; never solves CAPTCHAs, circumvents anti-bot, or bypasses premium gating. Consent dialog + unofficial-API disclosure in UI. *(Implemented.)*
 - [x] **Offline Practice preserved** — `src/main/practice/store.ts` + `src/renderer/practice/` untouched and recoverable; mode routes to LeetCode pane. Re-exposure path TBD until LeetCode proven.
-- [ ] **Service boundaries** — extract Copilot + LeetCode IPC handlers out of `main/index.ts`; extract Copilot state hook out of `App.tsx`. No full rewrite. *(Pending.)*
+- [~] **Service boundaries** — LeetCode IPC extracted to `src/main/practice/leetcode-ipc.ts` (`registerLeetcodeIpc`). Copilot IPC + App Copilot hook still inline. *(Partial.)*
 - [x] **Skill security review** — `~/.claude/skills/ui-ux-pro-max` audited: pure Python stdlib, **no network** (no HTTP client libraries present), no Node/npm deps, no dynamic-exec or shell-spawning in runtime scripts (process spawning appears only in its own test files), writes files only with explicit `--persist`. Safe. *(Done.)*
 
 ## 3. Remaining features
 - [ ] LeetCode AI hints / explanations / complexity / debugging (reuse provider vault).
-- [ ] Copilot device-flow UX (auto-complete without manual confirm click).
-- [ ] Opt-in bounded multi-file AI context with secret exclusion.
+- [x] Copilot device-flow UX — split `beginSignIn` (returns code, opens browser) + `finishSignIn` (polls, auto-completes); renderer shows a non-modal code dialog that auto-closes on authorize. No manual "I've authorized" click. *(Implemented; copilot-client tests green.)*
+- [x] Opt-in bounded multi-file AI context — `aiMultiFileContext` setting (off by default); renderer sends ≤3 other open models; main secret-excludes (.env/keys by path) + drops secret-bearing lines + bounds bytes before any custom-provider request. *(Implemented + Tested.)*
 - [x] Custom provider: connection test + cancellation + readable error handling (`copilot/custom.ts` `testCustomProvider`, `copilot-test-provider`/`copilot-cancel-test` IPC, Preferences AI section with `AiProviderSettings`). Model/endpoint/key config centralized in Settings via reused `ProviderConfiguration`. *(Implemented + Tested — `test/copilot-custom.test.ts`.)*
 - [ ] Further Project Lens improvements.
 - [x] Intuitive provider selection + AI settings — provider dropdown + inline config + Test connection in Preferences. *(Implemented.)*
