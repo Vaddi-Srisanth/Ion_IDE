@@ -8,7 +8,8 @@
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; width: 100%; height: 100%; overflow: hidden; }
 button, input, select, textarea { font: inherit; }
-button { color: inherit; cursor: pointer; transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease, box-shadow 150ms ease; }
+button { color: inherit; cursor: pointer; }
+:where(.welcome, dialog) button { transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, opacity 150ms ease, box-shadow 150ms ease; }
 button:disabled { cursor: default; }
 button, select, input, textarea { -webkit-app-region: no-drag; }
 button:focus-visible, [role="separator"]:focus-visible, [tabindex]:focus-visible,
