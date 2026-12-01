@@ -11,11 +11,13 @@ Audited head `0ad86da`. Qualified in [draft PR #1](https://github.com/Vaddi-Sris
 - [x] 0.10.0 → 0.11.0 in-place upgrade verified on both platforms (preserves settings, recents, workspaces, source, Learn/Practice history).
 - [x] Updater discovery: packaging emits `Ion-IDE-0.11.0-mac-arm64.dmg` and `Ion-IDE-0.11.0-windows-x64-setup.exe`, exactly matching the published 0.10.0 app's updater asset selection (same path proven for 0.9.9 → 0.10.0).
 - [x] Local ad-hoc macOS 0.11.0 candidate rebuilt from `0ad86da` for testing (unnotarized; Gatekeeper warns once).
-- [ ] **Account session (needs user):** Copilot sign-out journey; custom-provider live key + scoped suggestions. Live Copilot authorization + autocomplete already confirmed by the maintainer.
-- [ ] **Release build:** both installers from the same verified revision — Windows via the native CI package job; macOS signed + notarized with the maintainer's Developer ID + notary profile (credentials never handled by the agent).
+- [x] **macOS signing decision:** ad-hoc (maintainer decision, 1 December 2026) — no Developer ID Application certificate is available; this matches how 0.10.0 shipped as a preview (ad-hoc, unnotarized; Gatekeeper warns once). Trusted signing/notarization deferred to a future release.
+- [x] **macOS release DMG ready** (ad-hoc) from `0ad86da`: SHA-256 `12cb379f437d44f67a9b96e41d64fae9751e5841207af4db7865fc31fb6b2fbc`, v0.11.0, verified LeetCode-free.
+- [ ] **Account session (needs user):** Copilot sign-out journey; custom-provider live key + scoped suggestions; Copilot/sign-in cancellation. Live Copilot authorization + autocomplete already confirmed by the maintainer.
+- [ ] **Windows release installer:** build `Ion-IDE-0.11.0-windows-x64-setup.exe` on the native Windows CI from the merged revision and persist the artifact (unsigned, per 0.10.0; SmartScreen warns).
 - [ ] **Publish (needs explicit approval):** merge PR #1 into `main`, tag `v0.11.0`, upload both installers + `SHA256SUMS`, confirm the 0.10.0 updater discovers and installs 0.11.0, update the README download badges to 0.11.0.
 
-Signing/notarization, manual assistive-technology review, SmartScreen/enterprise-policy behavior, and cold-cache/display-presentation timings remain separate gates.
+Manual assistive-technology review, SmartScreen/enterprise-policy behavior, and cold-cache/display-presentation timings remain separate gates.
 
 ## v0.10.0 qualification and publication — 30 November 2026
 
