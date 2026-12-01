@@ -62,7 +62,22 @@ Environment: **UTM.app present** but no configured Windows VM / `utmctl` on PATH
 - Main delta = new LeetCode + custom-provider code, which the real build emits as **lazy service chunks** (eager `dist/main/index.cjs` ≈ 319 KB) → **not** cold-start cost.
 - **No new runtime dependencies** (reused `dompurify`, `marked`, Electron `session`). **No polling loops / persistent background processes** added (LeetCode judging polls only during a user-initiated run/submit, bounded ≤40×800ms; no `setInterval`). Services remain lazy-loaded. Removed the 7.8 s 30 fps cinematic RAF (startup CPU/time win).
 
-**Pending a matched benchmark-harness A/B run (not fabricated):** cold/warm startup, idle RAM (process tree), idle CPU, time-to-first-file, typing latency, background-process cleanup, installer sizes, services on/off. Vehicle: `npm run bench:desktop` / `bench:resources` / `bench:onboarding` on both builds, or `windows-2025` CI. 0.10.0 documented baselines live in `PERFORMANCE.md` (fresh launch ≈330 ms, first source open ≈193 ms, keydown→callback ≈20 ms).
+**Matched runtime A/B (DONE — `scripts/benchmark.mjs --target dist --compare <0.10.0 dist> --trials 5`, Apple M-series, same `node_modules`/Electron 45.2.3, disposable Minimal profiles).** `comparison`=0.10.0, `production`=0.11.0, median (min–max):
+| Metric | 0.10.0 | 0.11.0 | Δ |
+|---|---|---|---|
+| Fresh startup | 307.3 ms (295.7–330.3) | 309.8 ms (297.9–333.1) | +2.4 ms — noise |
+| Warm startup | 330.3 ms (324.4–337.1) | 336.6 ms (329.4–344.0) | +6.3 ms — ranges overlap |
+| Idle RSS (process tree) | 430.9 MiB | **421.1 MiB** | **−9.8 MiB** |
+| Idle CPU | 0.12% | 0.23% | both near-idle |
+| First file open | 178.5 ms | 179.7 ms | +1.2 ms — noise |
+| Typing key→2nd frame | 31.7 ms (90 samples) | 31.8 ms | flat |
+| Active IDE peak | 604.8 MiB | 600.9 MiB | −3.9 MiB |
+| Resource after closing tabs | 586.9 MiB | 575.1 MiB | −11.8 MiB |
+
+**Verdict: measurable ~10 MiB idle-RSS improvement; startup/typing/first-file statistically unchanged; no meaningful regression** → nothing to fix. Raw: `/tmp/ion-bench-ab/*.json`.
+
+- Editor-interactive ≈ startup-to-Welcome-DOM (measured). **Large-file / workspace-search**: no code touched on those paths → unchanged; separate benches (`bench:editor-residency`, `test:workspace-search`) available if a dedicated A/B is wanted.
+- **Optional services (Lens/LeetCode/AI) on vs off**: lazy-loaded — idle RSS above reflects them **not** loaded; they load only on first open. Installer sizes: N/A until packaged (not authorized).
 
 ## 6. Verification
 - [ ] Functional/security/regression tests per workstream; macOS ARM64 + Windows x64.
