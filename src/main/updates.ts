@@ -32,13 +32,9 @@ async function pruneCache(destination: string, keep?: string): Promise<void> {
 
 type Result = { status: UpdateStatus; installer?: Installer }
 
-// Candidate asset suffixes in preference order. On Windows the staged in-place ZIP
-// is preferred when the release provides it; the full NSIS setup.exe remains as a
-// first-install and safe fallback (older releases ship only the .exe).
-function platformSuffixes(platform: string, arch: string): string[] {
-  if (platform === 'darwin' && (arch === 'arm64' || arch === 'x64')) return [`mac-${arch}.dmg`]
-  if (platform === 'win32' && arch === 'x64') return ['windows-x64.zip', 'windows-x64-setup.exe']
-  return []
+function platformSuffix(platform: string, arch: string): string | undefined {
+  if (platform === 'darwin' && (arch === 'arm64' || arch === 'x64')) return `mac-${arch}.dmg`
+  if (platform === 'win32' && arch === 'x64') return 'windows-x64-setup.exe'
 }
 
 function newer(latest: RegExpExecArray, current: RegExpExecArray): boolean {
@@ -49,7 +45,7 @@ function newer(latest: RegExpExecArray, current: RegExpExecArray): boolean {
   return false
 }
 
-function selectInstaller(data: unknown, current: string, suffixes: string[]): Result {
+function selectInstaller(data: unknown, current: string, suffix: string): Result {
   const installed = versionPattern.exec(current)
   if (!installed) return { status: { current, state: 'unsupported' } }
   if (!data || typeof data !== 'object') throw new Error('GitHub returned invalid release information.')
@@ -61,20 +57,17 @@ function selectInstaller(data: unknown, current: string, suffixes: string[]): Re
   }
   const latest = match.slice(1).join('.')
   if (!newer(match, installed)) return { status: { current, state: 'current' } }
-  // Try each candidate asset in preference order; use the first fully-uploaded,
-  // digest-and-size-valid one. The digest is verified again before any extraction.
-  for (const suffix of suffixes) {
-    const name = `Ion-IDE-${latest}-${suffix}`
-    const url = `https://github.com/${repository}/releases/download/${tag}/${name}`
-    const asset = Array.isArray(release.assets)
-      ? release.assets.find((item) => item && typeof item === 'object' && item.name === name) : undefined
-    const digest = asset?.digest
-    const bytes = asset?.size
-    if (asset?.state !== 'uploaded' || asset.browser_download_url !== url || typeof digest !== 'string'
-      || !/^sha256:[a-f0-9]{64}$/.test(digest) || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > maxInstallerBytes) continue
-    return { status: { current, latest, state: 'available', name, bytes }, installer: { name, url, digest, bytes } }
+  const name = `Ion-IDE-${latest}-${suffix}`
+  const url = `https://github.com/${repository}/releases/download/${tag}/${name}`
+  const asset = Array.isArray(release.assets)
+    ? release.assets.find((item) => item && typeof item === 'object' && item.name === name) : undefined
+  const digest = asset?.digest
+  const bytes = asset?.size
+  if (asset?.state !== 'uploaded' || asset.browser_download_url !== url || typeof digest !== 'string'
+    || !/^sha256:[a-f0-9]{64}$/.test(digest) || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > maxInstallerBytes) {
+    return { status: { current, latest, state: 'asset-missing' } }
   }
-  return { status: { current, latest, state: 'asset-missing' } }
+  return { status: { current, latest, state: 'available', name, bytes }, installer: { name, url, digest, bytes } }
 }
 
 async function readMetadata(response: Response): Promise<unknown> {
@@ -162,9 +155,9 @@ export class GitHubUpdates {
         saved = JSON.parse(buffer.subarray(0, bytesRead).toString('utf8')) as Record<string, unknown>
       } finally { await file.close() }
       if (typeof saved.folder !== 'string' || !cacheFolder.test(saved.folder)) return
-      const suffixes = platformSuffixes(this.platform, this.arch)
-      if (!suffixes.length) return
-      const result = selectInstaller(saved.release, this.current, suffixes)
+      const suffix = platformSuffix(this.platform, this.arch)
+      if (!suffix) return
+      const result = selectInstaller(saved.release, this.current, suffix)
       if (!result.installer || result.status.state !== 'available') { await pruneCache(destination); return }
       const directory = join(destination, saved.folder)
       if (!(await lstat(directory)).isDirectory()) return
@@ -187,8 +180,8 @@ export class GitHubUpdates {
   }
 
   private async getLatest(): Promise<Result> {
-    const suffixes = platformSuffixes(this.platform, this.arch)
-    if (!suffixes.length || !versionPattern.test(this.current)) return { status: { current: this.current, state: 'unsupported' } }
+    const suffix = platformSuffix(this.platform, this.arch)
+    if (!suffix || !versionPattern.test(this.current)) return { status: { current: this.current, state: 'unsupported' } }
     let response: Response
     try {
       response = await this.request(latestEndpoint, {
@@ -203,7 +196,7 @@ export class GitHubUpdates {
       if (response.status === 404) return { status: { current: this.current, state: 'no-release' } }
       throw new Error(`GitHub could not check for updates (HTTP ${response.status}). Try again later.`)
     }
-    return selectInstaller(await readMetadata(response), this.current, suffixes)
+    return selectInstaller(await readMetadata(response), this.current, suffix)
   }
 
   cancel(): void { this.downloadController?.abort() }

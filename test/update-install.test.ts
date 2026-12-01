@@ -40,6 +40,18 @@ test('install-time rehash rejects altered, truncated and symlinked installers wi
     helper: path, profile: root, arch: process.arch, platform: process.platform, packaged: false }), /installed desktop/)
 })
 
+test('Windows preparation refuses ZIP payloads and renamed Setup paths', async () => {
+  const name = 'Ion-IDE-0.10.0-windows-x64.zip'
+  const update: DownloadedUpdate = { name, path: name, latest: '0.10.0', bytes: 1,
+    url: 'https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/' + name,
+    digest: 'sha256:' + '0'.repeat(64) }
+  const options = { currentVersion: '0.9.9', executable: process.execPath, helper: '', profile: '',
+    arch: 'x64', platform: 'win32', packaged: true }
+  await assert.rejects(prepareUpdate({ update, ...options }), /require the Ion Setup installer/)
+  await assert.rejects(prepareUpdate({ ...options, update: { ...update, name: 'Ion-IDE-0.10.0-windows-x64-setup.exe' } }),
+    /require the Ion Setup installer/)
+})
+
 test('verified update receipts resume offline, reuse one payload and report post-quit outcomes', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'ion-update-cache-'))
   t.after(() => rm(root, { recursive: true, force: true }))

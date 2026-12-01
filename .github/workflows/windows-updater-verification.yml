@@ -1,4 +1,4 @@
-name: Windows staged-ZIP updater verification (no publication)
+name: Windows installed upgrade and rollback verification
 on:
   push:
     branches: [ion-0.11.0-dev]
@@ -11,7 +11,7 @@ concurrency:
 jobs:
   updater-windows:
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -32,22 +32,43 @@ jobs:
       - run: node node_modules/electron/install.js
       - name: Typecheck
         run: npm run typecheck 2>&1 | tee performance-results/windows-updater/typecheck.log
-      # Compiles src/main/update-helper-win.cpp including the new protocol-2 swap path.
-      # A compile failure here fails the job; this is the primary gate for the C++.
-      - name: Build production candidate (compiles the Windows updater)
-        run: npm run build 2>&1 | tee performance-results/windows-updater/build.log
-      - name: Confirm the updater binary was produced
-        run: |
-          test -f dist/native/ion-update.exe && echo "ion-update.exe built" | tee -a performance-results/windows-updater/build.log
-      # Node pipeline: safe ZIP extraction (path traversal / symlink / size), asset
-      # selection with setup.exe fallback, and install-time staging/validation.
-      - name: Updater pipeline unit and security tests
-        run: node scripts/test.mjs update-zip updates update-install 2>&1 | tee performance-results/windows-updater/updater-tests.log
-      - name: Full native Windows regression (no publication)
+      - name: Updater verification tests
+        run: node scripts/test.mjs updates update-install 2>&1 | tee performance-results/windows-updater/updater-tests.log
+      - name: Full native Windows unit suite
         run: npm test 2>&1 | tee performance-results/windows-updater/unit.log
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - name: Locate NSIS
+        shell: pwsh
+        run: |
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (!(Test-Path $nsis)) {
+            choco install nsis --version=3.13.0 --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (!(Test-Path $nsis)) { throw 'The NSIS compiler is unavailable.' }
+          "ION_MAKENSIS=$nsis" >> $env:GITHUB_ENV
+      - name: Build the candidate Windows installer
+        run: npm run package:win 2>&1 | tee performance-results/windows-updater/package.log
+      - name: Download and verify the public v0.10.0 installer
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'Ion-IDE-0.10.0-windows-x64-setup.exe'
+          Invoke-WebRequest 'https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/Ion-IDE-0.10.0-windows-x64-setup.exe' -OutFile $setup
+          if ((Get-FileHash -Algorithm SHA256 $setup).Hash -ne 'ff86a1a5e826964e582139094cdba440ebc1f38fde2caa213260b9ea8dec2f8b') {
+            throw 'The public v0.10.0 installer failed SHA-256 verification.'
+          }
+          "ION_PREVIOUS_WINDOWS_INSTALLER=$setup" >> $env:GITHUB_ENV
+          "ION_PREVIOUS_WINDOWS_VERSION=0.10.0" >> $env:GITHUB_ENV
+      - name: Verify actual installed upgrade, interruption and rollback
+        run: node scripts/test-windows-updater.mjs 2>&1 | tee performance-results/windows-updater/updater-install.log
+      - name: Verify installed editor, Open With, and uninstall preservation
+        run: npm run test:release:win 2>&1 | tee performance-results/windows-updater/installer.log
+      - name: Collect bounded sanitized updater evidence
+        if: always()
+        run: node scripts/collect-release-gate-evidence.mjs --rootperformance performance-results --out "${{ runner.temp }}/ion-release-safe-windows-updater"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: windows-updater-logs
-          path: performance-results/windows-updater
+          name: windows-updater-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ion-release-safe-windows-updater
+          if-no-files-found: error
           retention-days: 7

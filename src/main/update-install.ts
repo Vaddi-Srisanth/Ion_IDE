@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access, chmod, copyFile, lstat, mkdtemp, open, realpath, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join, posix } from 'node:path'
+import { basename, dirname, join, posix } from 'node:path'
 import { promisify } from 'node:util'
 import type { DownloadedUpdate } from './updates'
 
@@ -93,10 +93,13 @@ export async function prepareUpdate(options: {
   if (!options.packaged) throw new Error('Install and Restart is available in the installed desktop app.')
   if (!/^\d+\.\d+\.\d+$/.test(update.latest) || !/^\d+\.\d+\.\d+$/.test(currentVersion)
     || update.latest.localeCompare(currentVersion, undefined, { numeric: true }) <= 0) throw new Error('Choose a newer stable update.')
+  // The shipped Windows helper applies the versioned NSIS installer. A staged
+  // directory replacement cannot guarantee recovery after an interrupted swap.
+  if (platform === 'win32' && (update.name !== `Ion-IDE-${update.latest}-windows-x64-setup.exe`
+    || basename(update.path) !== update.name)) throw new Error('Windows updates require the Ion Setup installer.')
   await verifyUpdateBytes(update)
   const executable = await realpath(options.executable)
   let stage: string | undefined
-  let winStagedApp: string | undefined
   let mount: string | undefined
   let attached = false
   let handedOff = false
@@ -133,24 +136,8 @@ export async function prepareUpdate(options: {
         '--version', update.latest, '--profile', profile, '--device', String(original.dev), '--inode', String(original.ino), '--protocol', '1']
     } else if (platform === 'win32') {
       stage = dirname(update.path)
-      if (update.path.toLowerCase().endsWith('.zip')) {
-        // Staged in-place update. Extraction + validation happen here in Node (unit-tested);
-        // the native helper only swaps the already-validated staged App directory into place.
-        winStagedApp = join(stage, 'staged-app')
-        await rm(winStagedApp, { recursive: true, force: true })
-        const { extractUpdateZip } = await import('./update-zip')
-        await extractUpdateZip(update.path, winStagedApp)
-        const stagedExe = join(winStagedApp, 'Ion IDE.exe')
-        const exeStat = await lstat(stagedExe).catch(() => null)
-        if (!exeStat?.isFile() || exeStat.size <= 0 || exeStat.size > 512 * 1024 ** 2) {
-          throw new Error('The staged update is missing its application executable.')
-        }
-        args = ['--parent', String(process.pid), '--target', executable, '--staged', winStagedApp,
-          '--version', update.latest, '--profile', profile, '--protocol', '2']
-      } else {
-        args = ['--parent', String(process.pid), '--target', executable, '--installer', update.path,
-          '--sha256', update.digest.slice(7), '--version', update.latest, '--profile', profile]
-      }
+      args = ['--parent', String(process.pid), '--target', executable, '--installer', update.path,
+        '--sha256', update.digest.slice(7), '--version', update.latest, '--profile', profile]
     } else throw new Error('Install and Restart is unavailable on this platform.')
     const stagedHelper = join(stage, platform === 'win32' ? 'ion-update.exe' : 'ion-update')
     await copyFile(helper, stagedHelper, constants.COPYFILE_EXCL)
@@ -160,15 +147,11 @@ export async function prepareUpdate(options: {
       async start() { await launchHelper(stagedHelper, args); handedOff = true },
       async dispose() {
         if (!handedOff && platform === 'darwin') await rm(ownedStage, { recursive: true, force: true })
-        else if (!handedOff) {
-          await rm(stagedHelper, { force: true })
-          if (winStagedApp) await rm(winStagedApp, { recursive: true, force: true }).catch(() => {})
-        }
+        else if (!handedOff) await rm(stagedHelper, { force: true })
       },
     }
   } catch (error) {
     if (stage && platform === 'darwin') await rm(stage, { recursive: true, force: true }).catch(() => {})
-    if (winStagedApp) await rm(winStagedApp, { recursive: true, force: true }).catch(() => {})
     throw error
   } finally {
     if (attached && mount) {

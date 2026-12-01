@@ -30,6 +30,17 @@ test('update selection compares numeric versions and requires the exact checked 
   assert.equal((await tampered.check()).state, 'asset-missing')
 })
 
+test('Windows ignores a staged ZIP even when it has valid release metadata', async () => {
+  const zip = asset('Ion-IDE-0.10.0-windows-x64.zip')
+  const onlyZip = new GitHubUpdates('0.9.9', 'win32', 'x64', async () => Response.json(release([zip])))
+  assert.equal((await onlyZip.check()).state, 'asset-missing')
+
+  const both = new GitHubUpdates('0.9.9', 'win32', 'x64', async () => Response.json(release([zip, asset(windows)])))
+  assert.deepEqual(await both.check(), {
+    current: '0.9.9', latest: '0.10.0', state: 'available', name: windows, bytes: installer.length,
+  })
+})
+
 test('downloads publish only a complete SHA-256-verified GitHub installer', async (t) => {
   const destination = await mkdtemp(join(tmpdir(), 'ion-update-test-'))
   t.after(() => rm(destination, { recursive: true, force: true }))

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
@@ -35,7 +35,12 @@ const profile = join(scratch, 'profile café 学习')
 const stage = join(scratch, 'installer café 学习')
 const helper = join(stage, 'ion-update.exe')
 const setup = join(stage, `Ion-IDE-${version}-windows-x64-setup.exe`)
-const digest = createHash('sha256').update(await readFile(installer)).digest('hex')
+const hashFile = async path => createHash('sha256').update(await readFile(path)).digest('hex')
+const digest = await hashFile(installer)
+const installedVersion = async () => (await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+  '(Get-Item -LiteralPath $env:ION_VERSION_FILE).VersionInfo.ProductVersion'], {
+  ...quiet, env: { ...process.env, ION_VERSION_FILE: target },
+})).stdout.trim().replace(/^(\d+\.\d+\.\d+)\.0$/, '$1')
 let child
 let browser
 let updating
@@ -43,6 +48,7 @@ let restartedPid
 let activePid
 let phase = 'setup'
 let primaryError
+let installedUpdaterPending = false
 const processChecks = []
 const queryChecks = []
 const ownedMains = new Map()
@@ -339,14 +345,24 @@ try {
     '$v=(Get-Item -LiteralPath $env:ION_UPDATE_HELPER).VersionInfo; if($v.CompanyName -cne $env:ION_UPDATE_PUBLISHER -or $v.ProductVersion -cne $env:ION_UPDATE_VERSION) { throw "Updater VERSIONINFO did not match publisher/version" }'],
   { ...quiet, env: { ...process.env, ION_UPDATE_HELPER: helper, ION_UPDATE_VERSION: version,
     ION_UPDATE_PUBLISHER: process.env.ION_WIN_SIGN === '1' ? process.env.ION_WIN_SIGN_PUBLISHER : 'Ion IDE' } })
-  const prefs = JSON.stringify({ version: 1, settings: { autoSave: false, openFullScreen: false }, recents: [] })
+  const workspace = join(scratch, 'Editor workspace café 学习')
+  const sourceText = '#include <stdio.h>\nint main(void) { return 0; }\n'
+  await mkdir(workspace)
+  const prefs = JSON.stringify({ version: 1, settings: { autoSave: false, openFullScreen: false, checkUpdatesOnLaunch: false },
+    recents: [{ path: workspace, name: basename(workspace), kind: 'folder', lastOpened: 1 }] })
   await writeFile(join(profile, 'preferences.json'), prefs)
-  await writeFile(join(scratch, 'user-code.c'), '#include <stdio.h>\nint main(void) { return 0; }\n')
+  await writeFile(join(workspace, 'user-code.c'), sourceText)
   await writeFile(`${setup}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n')
   // Prefer the actual previous release to prove an upgrade, not just a reinstall.
   const initial = process.env.ION_PREVIOUS_WINDOWS_INSTALLER ? resolve(process.env.ION_PREVIOUS_WINDOWS_INSTALLER) : installer
   const initialVersion = process.env.ION_PREVIOUS_WINDOWS_VERSION ?? '0.9.6'
+  const actualPublicUpgrade = Boolean(process.env.ION_PREVIOUS_WINDOWS_INSTALLER && initialVersion === '0.10.0')
+  if (actualPublicUpgrade) {
+    assert.equal(await hashFile(initial), 'ff86a1a5e826964e582139094cdba440ebc1f38fde2caa213260b9ea8dec2f8b',
+      'Initial setup must be the published v0.10.0 Windows installer.')
+  }
   await execute(initial, ['/S'], quiet)
+  assert.equal(await installedVersion(), process.env.ION_PREVIOUS_WINDOWS_INSTALLER ? initialVersion : version)
   await writeFile(join(root, 'App', 'unowned-test-file.txt'), 'Preserve this file')
   child = spawn(target, [`--user-data-dir=${profile}`, '--remote-debugging-port=0'], { stdio: 'ignore', windowsHide: true })
   const page = await connect()
@@ -368,6 +384,21 @@ try {
   assert.equal(await readFile(`${setup}:Zone.Identifier`, 'utf8'), '[ZoneTransfer]\r\nZoneId=3\r\n')
   assert.deepEqual(JSON.parse(await readFile(join(profile, 'updates', 'result.json'), 'utf8')), timedOut)
   console.log('PASS wrong target, unrelated parent, wrong checksum/version and natural-exit timeout preserve the running application.')
+
+  const originalInstalledHash = await hashFile(target)
+  const originalUninstallerHash = await hashFile(uninstaller)
+  const originalVersions = await Promise.all([32, 64].map(view => registryValue('DisplayVersion', view)))
+  phase = 'interrupted-before-parent-exit'
+  const interrupted = await begin()
+  assert.equal(updating.kill(), true, 'The test-owned helper terminated while still waiting.')
+  const interruption = await Promise.race([interrupted.updated, sleep(10000, undefined, { ref: false }).then(() => null)])
+  assert.ok(interruption && interruption[0] !== 0, 'The interrupted helper must exit unsuccessfully.')
+  assert.equal(child.exitCode, null, 'Interrupting the helper must leave Ion running.')
+  assert.equal(await hashFile(target), originalInstalledHash)
+  assert.equal(await hashFile(uninstaller), originalUninstallerHash)
+  assert.deepEqual(await Promise.all([32, 64].map(view => registryValue('DisplayVersion', view))), originalVersions)
+  assert.equal((await readdir(root)).some(name => name.startsWith('.ion-update-backup-')), false)
+  console.log('PASS interruption before natural quit leaves the installed files and registration intact.')
 
   // A tiny explicitly-owned test installer corrupts only this disposable
   // installed executable, uninstaller and version metadata before failing.
@@ -396,9 +427,6 @@ try {
   await writeFile(join(stage, 'failure-fixture.nsi'), failureSource)
   const makensis = process.env.ION_MAKENSIS ?? join(process.env['ProgramFiles(x86)'], 'NSIS', 'makensis.exe')
   await execute(makensis, ['/V2', 'failure-fixture.nsi'], { ...quiet, cwd: stage })
-  const originalInstalledHash = createHash('sha256').update(await readFile(target)).digest('hex')
-  const originalUninstallerHash = createHash('sha256').update(await readFile(uninstaller)).digest('hex')
-  const originalVersions = await Promise.all([32, 64].map(view => registryValue('DisplayVersion', view)))
   phase = 'failing-installer-rollback'
   const failedInstall = await begin({ '--installer': failureSetup,
     '--sha256': createHash('sha256').update(await readFile(failureSetup)).digest('hex') })
@@ -411,8 +439,8 @@ try {
   assert.match(rollback.message, /previous application and installer metadata were restored/)
   assert.equal(await readFile(join(root, 'updater-fixture-mutated.txt'), 'utf8'), 'The disposable executable was changed')
   await rm(join(root, 'updater-fixture-mutated.txt'))
-  assert.equal(createHash('sha256').update(await readFile(target)).digest('hex'), originalInstalledHash)
-  assert.equal(createHash('sha256').update(await readFile(uninstaller)).digest('hex'), originalUninstallerHash)
+  assert.equal(await hashFile(target), originalInstalledHash)
+  assert.equal(await hashFile(uninstaller), originalUninstallerHash)
   assert.deepEqual(await Promise.all([32, 64].map(view => registryValue('DisplayVersion', view))), originalVersions)
   assert.equal(await registryValue('IonUpdaterTestMarker'), 'Preserve unrelated registry values')
   assert.ok(rollback.backupBytes > 0 && rollback.backupMs >= 0)
@@ -427,32 +455,81 @@ try {
   await writeFile(`${setup}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=0\r\n')
 
   phase = 'real-upgrade'
-  const successful = await begin()
-  await assert.rejects(writeFile(setup, 'untrusted replacement'), error => ['EBUSY', 'EACCES', 'EPERM'].includes(error.code))
-  assert.equal(createHash('sha256').update(await readFile(setup)).digest('hex'), digest)
-  assert.equal(await readFile(`${setup}:Zone.Identifier`, 'utf8'), '[ZoneTransfer]\r\nZoneId=0\r\n')
-  assert.doesNotThrow(() => process.kill(activePid, 0), 'The updater waits without killing its parent.')
-  await rm(portFile, { force: true })
-  const priorPid = activePid
-  await close(priorPid)
-  activePid = undefined
-  assert.deepEqual(await Promise.race([successful.updated, sleep(180000, undefined, { ref: false }).then(() => 'timeout')]),
-    [0, null], successful.error())
-  const receipt = JSON.parse(await readFile(join(stage, 'result.json'), 'utf8'))
+  let receiptPath = join(stage, 'result.json')
+  let priorPid = activePid
+  if (actualPublicUpgrade) {
+    // Drive the installed, published v0.10.0 app's normal Install and Restart
+    // action from a verified candidate staged in a fresh disposable profile
+    // cache. The unpublished candidate needs no live release or feed changes.
+    await close(priorPid)
+    activePid = undefined
+    await Promise.race([browser.close().catch(() => {}), sleep(2000, undefined, { ref: false })])
+    browser = undefined
+    const updateCache = join(profile, 'updates')
+    const folder = await mkdtemp(join(updateCache, 'Ion Update '))
+    const name = basename(setup)
+    const cached = join(folder, name)
+    await copyFile(setup, cached)
+    await writeFile(`${cached}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=0\r\n')
+    assert.equal(await hashFile(cached), digest)
+    await writeFile(join(updateCache, 'ready.json'), JSON.stringify({ folder: basename(folder), release: {
+      tag_name: 'v' + version, draft: false, prerelease: false,
+      assets: [{ name, state: 'uploaded', size: (await lstat(cached)).size, digest: 'sha256:' + digest,
+        browser_download_url: `https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v${version}/${name}` }],
+    } }))
+    await rm(join(updateCache, 'result.json'), { force: true })
+    await rm(portFile, { force: true })
+    child = spawn(target, [`--user-data-dir=${profile}`, '--remote-debugging-port=0'], { stdio: 'ignore', windowsHide: true })
+    priorPid = child.pid
+    const exited = once(child, 'exit')
+    const installedPage = await connect()
+    assert.deepEqual(await installedPage.evaluate(() => window.ion.updates.status()), {
+      current: '0.10.0', latest: version, state: 'available', name, bytes: (await lstat(cached)).size, ready: true,
+    })
+    installedUpdaterPending = true
+    const pendingInstall = installedPage.evaluate(() => window.ion.updates.install())
+      .catch(error => {
+        if (!/closed|destroyed|terminated/i.test(error.message)) return error
+        return undefined
+      })
+    const oldExit = await Promise.race([exited, pendingInstall.then(result => result instanceof Error ? result : exited),
+      sleep(60000, undefined, { ref: false }).then(() => null)])
+    if (oldExit instanceof Error) throw oldExit
+    assert.deepEqual(oldExit, [0, null], 'Install and Restart requests a clean shutdown of the public v0.10.0 app.')
+    receiptPath = join(folder, 'result.json')
+    await eventually(() => present(receiptPath), 'The v0.10.0 native helper did not leave its install result.', 180000)
+    installedUpdaterPending = false
+    assert.equal(await readFile(`${cached}:Zone.Identifier`, 'utf8'), '[ZoneTransfer]\r\nZoneId=0\r\n')
+    console.log('PASS published v0.10.0 invokes its own installed updater from Install and Restart.')
+  } else {
+    const successful = await begin()
+    await assert.rejects(writeFile(setup, 'untrusted replacement'), error => ['EBUSY', 'EACCES', 'EPERM'].includes(error.code))
+    assert.equal(await hashFile(setup), digest)
+    assert.equal(await readFile(`${setup}:Zone.Identifier`, 'utf8'), '[ZoneTransfer]\r\nZoneId=0\r\n')
+    assert.doesNotThrow(() => process.kill(priorPid, 0), 'The updater waits without killing its parent.')
+    await rm(portFile, { force: true })
+    await close(priorPid)
+    activePid = undefined
+    assert.deepEqual(await Promise.race([successful.updated, sleep(180000, undefined, { ref: false }).then(() => 'timeout')]),
+      [0, null], successful.error())
+  }
+  const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
   assert.equal(receipt.state, 'installed')
   assert.equal(receipt.version, version)
+  assert.equal(await installedVersion(), version)
   // Identify only the app restarted by the helper with our exact private profile.
   restartedPid = await findRestart(priorPid)
-  assert.ok(Number.isSafeInteger(restartedPid) && restartedPid > 0 && restartedPid !== child.pid)
-  assert.equal(JSON.parse(await readFile(join(profile, 'preferences.json'), 'utf8')).settings.autoSave, false)
+  assert.ok(Number.isSafeInteger(restartedPid) && restartedPid > 0 && restartedPid !== priorPid)
+  const afterUpgrade = JSON.parse(await readFile(join(profile, 'preferences.json'), 'utf8'))
+  assert.equal(afterUpgrade.settings.autoSave, false)
+  assert.ok(afterUpgrade.recents.some(entry => entry.path === workspace && entry.kind === 'folder'))
   assert.equal(await readFile(join(root, 'App', 'unowned-test-file.txt'), 'utf8'), 'Preserve this file')
-  assert.match(await readFile(join(scratch, 'user-code.c'), 'utf8'), /stdio/)
+  assert.equal(await readFile(join(workspace, 'user-code.c'), 'utf8'), sourceText)
   assert.equal(await present(join(root, 'App', 'resources', 'ion-update.exe')), true)
-  assert.equal(await readFile(`${setup}:Zone.Identifier`, 'utf8'), '[ZoneTransfer]\r\nZoneId=0\r\n')
   await close(restartedPid)
   restartedPid = undefined
   await rm(join(root, 'App', 'unowned-test-file.txt'))
-  console.log('PASS real local-fixture installer upgrades in place, restarts the same Unicode profile, preserves code/settings/unowned files and retains the zone metadata.')
+  console.log('PASS installed upgrade restarts the same Unicode profile and preserves settings, workspace recents, source and unowned files.')
   phase = 'complete'
   await diagnostics()
 } catch (error) {
@@ -476,22 +553,29 @@ try {
   // otherwise let the updater install/restart a new main after discovery.
   if (updating?.exitCode === null && updating.signalCode === null) await safely('owned update process', () =>
     execute('taskkill.exe', ['/PID', String(updating.pid), '/T', '/F'], { ...quiet, timeout: 10000 }))
-  const discovered = await safely('final exact fixture process discovery', async () => {
-    inspectCandidates(await processCandidates('teardown-discovery'), undefined, 'teardown-discovery')
-  })
-  // The initially spawned handle remains an independent ownership fact when a
-  // CIM observer fails before its first usable snapshot. Never use this branch
-  // for a restart PID discovered by process name alone.
-  if (child?.exitCode === null && child.signalCode === null && ![...ownedMains.values()].some(row => row.pid === child.pid)) {
-    await safely('initial spawned application tree', () =>
-      execute('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { ...quiet, timeout: 10000 }))
+  let discovered = false
+  let drained = false
+  // The published app launches its own helper. If it has not finished, do not
+  // kill its waiting parent or remove the files it may still be using.
+  if (installedUpdaterPending) child?.unref()
+  else {
+    discovered = await safely('final exact fixture process discovery', async () => {
+      inspectCandidates(await processCandidates('teardown-discovery'), undefined, 'teardown-discovery')
+    })
+    // The initially spawned handle remains an independent ownership fact when a
+    // CIM observer fails before its first usable snapshot. Never use this branch
+    // for a restart PID discovered by process name alone.
+    if (child?.exitCode === null && child.signalCode === null && ![...ownedMains.values()].some(row => row.pid === child.pid)) {
+      await safely('initial spawned application tree', () =>
+        execute('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { ...quiet, timeout: 10000 }))
+    }
+    for (const row of ownedMains.values()) await safely(`exact owned application ${row.pid}:${row.created}`, () => stopOwnedMain(row))
+    drained = await safely('verify every disposable target process role has exited', async () => {
+      const rows = await processCandidates('teardown-verification')
+      inspectCandidates(rows, undefined, 'teardown-verification')
+      assertUpdaterProcessesDrained(rows)
+    })
   }
-  for (const row of ownedMains.values()) await safely(`exact owned application ${row.pid}:${row.created}`, () => stopOwnedMain(row))
-  const drained = await safely('verify every disposable target process role has exited', async () => {
-    const rows = await processCandidates('teardown-verification')
-    inspectCandidates(rows, undefined, 'teardown-verification')
-    assertUpdaterProcessesDrained(rows)
-  })
   if (browser) await safely('test CDP connection', () => Promise.race([browser.close(), sleep(2000)]))
   const processCleanupComplete = discovered && drained && cleanupErrors.length === 0
   if (processCleanupComplete) {
