@@ -1,5 +1,6 @@
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import type { CopilotContextFile, CopilotContextReference, CopilotDocument, CopilotPosition } from '../../shared/copilot'
+import { isAbsolute } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import type { CopilotContextFile, CopilotContextReference, CopilotDocument, CopilotPosition, CopilotSourceDocument } from '../../shared/copilot'
 import { readStableBytes, revision, type WorkspaceFiles } from '../files'
 
 const documentLimit = 256 * 1024
@@ -57,8 +58,13 @@ export function checkedCopilotPosition(document: CopilotDocument, value: unknown
 type WorkspaceScope = Pick<WorkspaceFiles, 'rootFor' | 'inspect'>
 
 export async function authorizeCopilotDocument(scope: WorkspaceScope, value: unknown) {
-  const document = checkedCopilotDocument(value)
-  const path = fileURLToPath(copilotFileUrl(document.uri))
+  const row = value as Partial<CopilotSourceDocument> | null
+  const path = row?.path
+  if (!row || typeof row !== 'object' || Array.isArray(row) || typeof path !== 'string' || path.length > 4096
+    || path.includes('\0') || !isAbsolute(path)) throw new Error('Copilot requires a current, bounded local source document.')
+  // Monaco serializes Windows drive letters in lowercase. Authorize the exact
+  // disk path from the tab first and create the server URI in the main process.
+  const document = checkedCopilotDocument({ ...row, uri: pathToFileURL(path).href })
   const root = scope.rootFor(path)
   if (!root || isSensitiveCopilotPath(path) || containsRecognizableCredential(document.text)) {
     throw new Error('Completions require a non-sensitive source file in the open workspace.')
@@ -75,9 +81,9 @@ export async function authorizeCopilotContext(scope: WorkspaceScope, root: strin
   const result: CopilotContextFile[] = []
   for (const entry of value) {
     const row = entry as Partial<CopilotContextReference> | null
-    if (!row || typeof row !== 'object' || Array.isArray(row)) continue
+    const path = row?.path
+    if (!row || typeof row !== 'object' || Array.isArray(row) || typeof path !== 'string' || !isAbsolute(path)) continue
     try {
-      const path = fileURLToPath(copilotFileUrl(row.uri))
       if (seen.has(path) || scope.rootFor(path) !== root || isSensitiveCopilotPath(path)) continue
       const inspected = await scope.inspect(path, 'file')
       if (inspected.path !== path || scope.rootFor(inspected.path) !== root || inspected.stats.size > BigInt(contextInputLimit)) continue

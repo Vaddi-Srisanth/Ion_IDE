@@ -1,10 +1,11 @@
 export interface CopilotPosition { line: number; character: number }
-export interface CopilotDocument { uri: string; languageId: string; version: number; text: string }
+export interface CopilotSourceDocument { path: string; languageId: string; version: number; text: string }
+export interface CopilotDocument extends Omit<CopilotSourceDocument, 'path'> { uri: string }
 export interface CopilotInlineCompletion { id: string; text: string; range: { start: CopilotPosition; end: CopilotPosition }; version: number }
 export interface CopilotStatus { kind: 'Normal' | 'Error' | 'Warning' | 'Inactive'; message: string; busy: boolean }
 /** Additional open-file snippets sent only to a custom provider when multi-file context is opted into. */
-export interface CopilotContextReference { uri: string; languageId: string }
-export interface CopilotContextFile extends CopilotContextReference { text: string }
+export interface CopilotContextReference { path: string; languageId: string }
+export interface CopilotContextFile extends Omit<CopilotContextReference, 'path'> { uri: string; text: string }
 
 /** Which engine powers inline completions: official GitHub Copilot, or the user's own OpenAI-compatible key. */
 export type CopilotProviderKind = 'github' | 'custom'
@@ -25,7 +26,7 @@ export interface CopilotBridge {
   onDeactivated(listener: () => void): () => void
   signOut(): Promise<{ status: string; user?: string }>
   closeDocument(): Promise<void>
-  complete(requestId: string, document: CopilotDocument, position: CopilotPosition, triggerKind: 1 | 2, context?: CopilotContextReference[]): Promise<CopilotInlineCompletion[]>
+  complete(requestId: string, document: CopilotSourceDocument, position: CopilotPosition, triggerKind: 1 | 2, context?: CopilotContextReference[]): Promise<CopilotInlineCompletion[]>
   cancelCompletion(requestId: string): Promise<void>
   shown(id: string): Promise<void>
   partiallyAccepted(id: string, acceptedLength: number): Promise<void>

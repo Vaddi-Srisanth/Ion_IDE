@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ProblemMarker } from './Problems';
-import { editor, languages, Selection, Uri } from 'monaco-editor/editor/editor.api.js';
+import { editor, languages, Selection } from 'monaco-editor/editor/editor.api.js';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import 'monaco-editor/editor/contrib/find/browser/findController.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
@@ -249,10 +249,10 @@ export default function MonacoSurface({
               if (otherTab.id === currentTab.id || !otherTab.path || otherTab.viewer || otherTab.notebookMode) return [];
               const other = modelPool.get(otherTab.id);
               if (!other || other === model || other.isDisposed()) return [];
-              return [{ uri: Uri.file(otherTab.path).toString(), languageId: other.getLanguageId() }];
+              return [{ path: otherTab.path, languageId: other.getLanguageId() }];
             }).slice(0, 3)
             : undefined;
-          const result = await window.ion.copilot.complete(requestId, { uri: Uri.file(currentTab.path).toString(), languageId: model.getLanguageId(),
+          const result = await window.ion.copilot.complete(requestId, { path: currentTab.path, languageId: model.getLanguageId(),
             version, text: model.getValue() }, { line: position.lineNumber - 1, character: position.column - 1 },
           context.triggerKind === languages.InlineCompletionTriggerKind.Explicit ? 1 : 2, extraContext);
           const latest = copilotTabRef.current;

@@ -19,7 +19,7 @@ test('only explicitly approved ordinary files from the active workspace root sup
     return { path, uri: pathToFileURL(path).href, languageId: 'typescript', text, version: 1 }
   }
   const active = await entry(root, 'app.ts', 'const answer = ')
-  const helper = await entry(root, 'helper.ts', 'export const answer = 42')
+  const helper = await entry(root, 'helper #.ts', 'export const answer = 42')
   const outside = await entry(neighbor, 'other.ts', 'export const other = 17')
   const sensitive = await entry(root, '.env.local', 'TEST_CONFIGURATION=fixture')
   const scope = new WorkspaceFiles()
@@ -27,6 +27,7 @@ test('only explicitly approved ordinary files from the active workspace root sup
   await scope.addRoot(neighbor, true)
   const document = await authorizeCopilotDocument(scope, active)
   assert.equal(document.path, active.path)
+  assert.equal(document.document.uri, active.uri)
   assert.deepEqual(checkedCopilotPosition(document.document, { line: 0, character: active.text.length }), { line: 0, character: active.text.length })
   assert.throws(() => checkedCopilotPosition(document.document, { line: 0, character: active.text.length + 1 }), /outside/)
   assert.deepEqual(await authorizeCopilotContext(scope, document.root, document.path, false, [helper]), [])
@@ -37,7 +38,7 @@ test('only explicitly approved ordinary files from the active workspace root sup
   const large = await entry(root, 'large.ts', 'x'.repeat(17 * 1024))
   assert.deepEqual(await authorizeCopilotContext(scope, document.root, document.path, true, [large]), [])
   assert.deepEqual(await authorizeCopilotContext(scope, document.root, document.path, true,
-    [{ ...helper, uri: pathToFileURL(join(root, 'closed.ts')).href }, active]), [])
+    [{ ...helper, path: join(root, 'closed.ts') }, active]), [])
   await assert.rejects(authorizeCopilotDocument(scope, sensitive), /non-sensitive/)
-  await assert.rejects(authorizeCopilotDocument(scope, { ...active, uri: active.uri + '#other' }), /bounded local source/)
+  await assert.rejects(authorizeCopilotDocument(scope, { ...active, path: active.uri }), /bounded local source/)
 })
