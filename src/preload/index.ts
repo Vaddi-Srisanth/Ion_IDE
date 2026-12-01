@@ -41,6 +41,8 @@ const bridge: IonBridge = {
   copilot: {
     activate: provider => ipcRenderer.invoke('ion:copilot-activate', provider),
     customReady: () => ipcRenderer.invoke('ion:copilot-custom-ready'),
+    testProvider: () => ipcRenderer.invoke('ion:copilot-test-provider'),
+    cancelTest: () => ipcRenderer.invoke('ion:copilot-cancel-test'),
     deactivate: () => ipcRenderer.invoke('ion:copilot-deactivate'),
     status: () => ipcRenderer.invoke('ion:copilot-status'),
     beginSignIn: () => ipcRenderer.invoke('ion:copilot-sign-in'),

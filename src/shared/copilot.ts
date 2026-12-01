@@ -10,6 +10,9 @@ export interface CopilotBridge {
   activate(provider: CopilotProviderKind): Promise<CopilotStatus>
   /** Whether a custom OpenAI-compatible provider (endpoint + model + key) is configured. */
   customReady(): Promise<boolean>
+  /** Verifies the configured custom provider with a minimal request. Rejects with a readable error. */
+  testProvider(): Promise<{ ok: true; model: string }>
+  cancelTest(): Promise<void>
   deactivate(): Promise<void>
   status(): Promise<CopilotStatus>
   beginSignIn(): Promise<{ status: string; user?: string }>

@@ -473,6 +473,13 @@ svg { flex: none; }
 .copilot-status:hover { color: var(--ink); }
 .copilot-status.active { color: var(--mint); }
 .copilot-status svg { opacity: .8; }
+.ai-provider-config { margin-top: 8px; display: grid; gap: 8px; }
+.ai-test { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ai-test-msg { font-size: 11px; overflow-wrap: anywhere; }
+.ai-test-msg.ok { color: var(--mint); }
+.ai-test-msg.error { color: var(--danger); }
+.ai-test-msg.testing { color: var(--muted); }
+.setting-hint { color: var(--muted); font-size: 11px; margin: 0; }
 
 .problems-content { overflow: auto; min-height: 0; padding: 8px 12px; }
 .problems-count, .problem-lens-label {

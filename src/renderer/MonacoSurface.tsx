@@ -239,11 +239,12 @@ export default function MonacoSurface({
           const result = await window.ion.copilot.complete(requestId, { uri: Uri.file(currentTab.path).toString(), languageId: model.getLanguageId(),
             version: model.getVersionId(), text: model.getValue() }, { line: position.lineNumber - 1, character: position.column - 1 },
           context.triggerKind === languages.InlineCompletionTriggerKind.Explicit ? 1 : 2);
-          // Keep the suggestion through minor version drift from fast typing; Monaco
-          // re-requests on edits and reconciles display. Only drop it when the model
-          // itself is gone or swapped, or nothing came back.
+          // Strict stale-completion protection: only surface a suggestion that still
+          // matches the exact model version it was computed against. Version-drift
+          // reconciliation would require proving the insertion range and surrounding
+          // context are unchanged, so until that proof exists we discard on any drift.
           if (controller.signal.aborted || token.isCancellationRequested || instance.getModel() !== model
-            || model.isDisposed() || !result.length) return { items: [] };
+            || model.isDisposed() || model.getVersionId() !== result[0]?.version) return { items: [] };
           return { items: result.map(completion => ({
             copilotId: completion.id,
             insertText: completion.text,

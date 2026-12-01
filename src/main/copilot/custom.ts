@@ -54,6 +54,31 @@ async function boundedText(response: Response): Promise<string> {
   }
 }
 
+/** Verifies the configured custom provider end-to-end with a minimal, cancellable request. */
+export async function testCustomProvider(vault: ProviderVault, signal: AbortSignal,
+  request: typeof fetch = fetch): Promise<{ ok: true; model: string }> {
+  const settings = await vault.get()
+  if (!settings.hasKey || !settings.model) throw new Error('Set a provider base URL, model, and API key first.')
+  const options = await vault.unlock(settings)
+  if (!apiKeyPattern.test(options.apiKey)) throw new Error('The saved provider key cannot be used.')
+  let response: Response
+  try {
+    response = await request(options.endpoint + '/chat/completions', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      headers: { authorization: 'Bearer ' + options.apiKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: options.model, max_completion_tokens: 1, temperature: 0, store: false,
+        messages: [{ role: 'user', content: 'ping' }] }),
+    })
+  } catch {
+    throw new Error('Could not reach the provider — check the base URL, your network, or that the request was not cancelled.')
+  }
+  await response.body?.cancel().catch(() => undefined)
+  if (response.status === 401 || response.status === 403) throw new Error('The provider rejected the API key (HTTP ' + response.status + ').')
+  if (response.status === 404) throw new Error('The provider did not recognize the endpoint or model (HTTP 404).')
+  if (!response.ok) throw new Error('The provider returned HTTP ' + response.status + '. Check the model ID and your plan.')
+  return { ok: true, model: options.model }
+}
+
 export async function requestCustomCompletion(vault: ProviderVault, document: CopilotDocument, at: CopilotPosition,
   signal: AbortSignal, request: typeof fetch = fetch): Promise<CopilotInlineCompletion[]> {
   const settings = await vault.get()

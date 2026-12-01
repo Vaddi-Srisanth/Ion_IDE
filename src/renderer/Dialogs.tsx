@@ -10,6 +10,32 @@ import { errorMessage } from './documents';
 import type { UpdateControls } from './useUpdates';
 import type { ShortcutOverrides } from '../shared/shortcuts';
 import { starterLanguages, type StarterLanguage } from '../shared/starter-code';
+import { ProviderConfiguration } from './explanations/ProviderConfiguration';
+import type { ProviderSettings } from '../shared/projects';
+
+/** Centralized custom-AI provider config (endpoint, model, key) + a cancellable connection test. */
+function AiProviderSettings() {
+  const [provider, setProvider] = useState<ProviderSettings | null>(null);
+  const [test, setTest] = useState<{ state: 'idle' | 'testing' | 'ok' | 'error'; message?: string }>({ state: 'idle' });
+  useEffect(() => { void window.ion.projects.provider().then(setProvider).catch(() => {}); }, []);
+  async function runTest() {
+    setTest({ state: 'testing' });
+    try { const result = await window.ion.copilot.testProvider(); setTest({ state: 'ok', message: `Connected — ${result.model} responded.` }); }
+    catch (reason) { setTest({ state: 'error', message: errorMessage(reason) }); }
+  }
+  if (!provider) return <p className="setting-hint">Loading provider…</p>;
+  return <div className="ai-provider-config">
+    <ProviderConfiguration provider={provider}
+      onConfigure={(update) => window.ion.projects.configure(update).then((next) => { setProvider(next); setTest({ state: 'idle' }); return next; })}
+      onChange={setProvider}/>
+    <div className="ai-test">
+      {test.state === 'testing'
+        ? <button className="button" type="button" onClick={() => void window.ion.copilot.cancelTest()}>Cancel test</button>
+        : <button className="button" type="button" disabled={!provider.hasKey || !provider.model} onClick={() => void runTest()} data-testid="ai-test">Test connection</button>}
+      {test.message && <span className={`ai-test-msg ${test.state}`} role="status">{test.message}</span>}
+    </div>
+  </div>;
+}
 
 export function Modal({ title, className = '', children, onClose, busy = false, style }: {
   title: string; className?: string; children: ReactNode; onClose(): void; busy?: boolean; style?: CSSProperties;
@@ -209,6 +235,7 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
             <option value="custom">Custom (your API key)</option>
           </select>
         </div>
+        {settings.copilotProvider === 'custom' && <AiProviderSettings/>}
       </div>
 
       <div className="settings-group">

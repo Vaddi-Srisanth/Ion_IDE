@@ -174,6 +174,7 @@ let copilotSession: CopilotSession | undefined
 let copilotStartingController: AbortController | undefined
 let copilotStartingRoots: string[] = []
 const pendingCopilotRequests = new Map<string, AbortController>()
+let copilotTestController: AbortController | undefined
 
 async function stopCopilotSession(): Promise<void> {
   copilotStartingController?.abort(new Error('Copilot session ended.'))
@@ -259,8 +260,7 @@ function providerVault(): Promise<ProviderVault> {
 }
 let leetcodeSessionInstance: Promise<import('./practice/leetcode-session').LeetCodeSession> | undefined
 function leetcodeSession() {
-  return leetcodeSessionInstance ??= import('./practice/leetcode-session').then(({ LeetCodeSession }) =>
-    new LeetCodeSession(LeetCodeSession.storagePath(app.getPath('userData'))))
+  return leetcodeSessionInstance ??= import('./practice/leetcode-session').then(({ LeetCodeSession }) => new LeetCodeSession())
 }
 async function leetcodeClient() {
   const { LeetCodeClient } = await import('./practice/leetcode-client')
@@ -1382,6 +1382,16 @@ function registerIpc(): void {
     try { const settings = await (await providerVault()).get(); return settings.hasKey && Boolean(settings.model) }
     catch { return false }
   })
+  handle('copilot-test-provider', async () => {
+    copilotTestController?.abort(new Error('Superseded by a new provider test.'))
+    const controller = new AbortController()
+    copilotTestController = controller
+    try {
+      const { testCustomProvider } = await import('./copilot/custom')
+      return await testCustomProvider(await providerVault(), controller.signal)
+    } finally { if (copilotTestController === controller) copilotTestController = undefined }
+  })
+  handle('copilot-cancel-test', async () => { copilotTestController?.abort(new Error('Provider test cancelled.')) })
   handle('copilot-activate', async (target, providerKind) => {
     const kind = providerKind === 'custom' ? 'custom' : 'github'
     if (copilotSession?.target === target && copilotSession.kind === kind) {
