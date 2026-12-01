@@ -339,14 +339,16 @@ export function App() {
     const attempt = Symbol();
     copilotSignIn.current = attempt;
     try {
-      const { userCode } = await bridge.copilot.beginSignIn();
+      const started = await bridge.copilot.beginSignIn();
       if (copilotSignIn.current !== attempt) return;
-      setDialog({ kind: 'copilot-code', code: userCode });
-      const status = await bridge.copilot.finishSignIn();
+      if ('userCode' in started) setDialog({ kind: 'copilot-code', code: started.userCode });
+      const status = 'account' in started ? started.account : await bridge.copilot.finishSignIn();
       if (copilotSignIn.current !== attempt) return;
       setDialog((current) => current?.kind === 'copilot-code' ? null : current);
       if (status.status === 'NotAuthorized') notify('This GitHub account is not authorized to use Copilot.', true);
-      else notify(status.user ? `GitHub Copilot signed in as ${status.user}.` : 'GitHub Copilot signed in.');
+      else if (status.status === 'NotSignedIn') notify('GitHub Copilot needs you to sign in again.', true);
+      else if (status.status !== 'OK') notify('GitHub authorization completed, but Copilot access could not be confirmed.', true);
+      else notify(status.user ? `GitHub Copilot is ready for ${status.user}.` : 'GitHub Copilot is ready.');
     } catch (reason) {
       if (copilotSignIn.current !== attempt) return;
       setDialog((current) => current?.kind === 'copilot-code' ? null : current);

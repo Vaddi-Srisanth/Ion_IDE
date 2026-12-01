@@ -3,6 +3,8 @@ export interface CopilotSourceDocument { path: string; languageId: string; versi
 export interface CopilotDocument extends Omit<CopilotSourceDocument, 'path'> { uri: string }
 export interface CopilotInlineCompletion { id: string; text: string; range: { start: CopilotPosition; end: CopilotPosition }; version: number }
 export interface CopilotStatus { kind: 'Normal' | 'Error' | 'Warning' | 'Inactive'; message: string; busy: boolean }
+export interface CopilotAccountStatus { status: string; user?: string }
+export type CopilotSignInStart = { userCode: string } | { account: CopilotAccountStatus }
 /** Additional open-file snippets sent only to a custom provider when multi-file context is opted into. */
 export interface CopilotContextReference { path: string; languageId: string }
 export interface CopilotContextFile extends Omit<CopilotContextReference, 'path'> { uri: string; text: string }
@@ -19,10 +21,10 @@ export interface CopilotBridge {
   cancelTest(): Promise<void>
   deactivate(): Promise<void>
   status(): Promise<CopilotStatus>
-  /** Starts the GitHub device flow and returns the one-time code to show the user. */
-  beginSignIn(): Promise<{ userCode: string }>
+  /** Starts the device flow or checks access for an existing GitHub sign-in. */
+  beginSignIn(): Promise<CopilotSignInStart>
   /** Resolves once the user authorizes on GitHub (polls the device flow); no manual confirmation needed. */
-  finishSignIn(): Promise<{ status: string; user?: string }>
+  finishSignIn(): Promise<CopilotAccountStatus>
   onDeactivated(listener: () => void): () => void
   signOut(): Promise<{ status: string; user?: string }>
   closeDocument(): Promise<void>

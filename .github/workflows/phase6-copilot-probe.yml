@@ -1,14 +1,14 @@
-name: Copilot signed-out protocol check
+name: Copilot protocol and editor verification
 on:
   workflow_dispatch:
   push:
     branches: [codex/ion-phase-6-copilot]
-    paths: ['.github/workflows/phase6-copilot-probe.yml', 'scripts/test-copilot-availability.mjs', 'test/fixtures/copilot-availability.cjs']
+    paths: ['.github/workflows/phase6-copilot-probe.yml', 'scripts/test-copilot-availability.mjs', 'scripts/test-copilot-inline-desktop.mjs', 'test/fixtures/copilot-availability.cjs']
 permissions:
   contents: read
 jobs:
   probe:
-    name: Signed-out protocol on ${{ matrix.os }}
+    name: Copilot on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -64,3 +64,8 @@ jobs:
           New-NetFirewallRule -DisplayName 'Ion signed-out Copilot probe' -Direction Outbound -Program $env:ION_COPILOT_PROBE_BINARY -Action Block -Profile Any | Out-Null
       - name: Initialize, check signed-out status and close
         run: node scripts/test-copilot-availability.mjs "$ION_COPILOT_PROBE_BINARY"
+      - name: Verify production Python inline suggestions offline
+        run: |
+          node node_modules/electron/install.js
+          npm run build
+          node scripts/test-copilot-inline-desktop.mjs

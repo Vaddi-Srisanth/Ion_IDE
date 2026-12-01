@@ -35,14 +35,15 @@ const item = { insertText: '42', range: { start: { line: 0, character: 0 }, end:
 test('official device sign-in retains its finish command in main and exposes no credential', async () => {
   const transport = new FixtureTransport()
   const client = new CopilotLanguageClient(transport)
-  transport.responder = async method => method === 'signIn'
+  transport.responder = async (method, params) => method === 'signIn'
     ? { userCode: 'ABCD-EFGH', command: { command: 'github.copilot.finishDeviceFlow', arguments: [] } }
     : method === 'workspace/executeCommand' ? { success: true }
-      : { status: 'SignedIn', user: 'fixture-user', token: 'must-not-escape' }
+      : { status: params.options.localChecksOnly ? 'MaybeOK' : 'OK', user: 'fixture-user', token: 'must-not-escape' }
   assert.deepEqual(await client.beginSignIn(), { userCode: 'ABCD-EFGH' })
-  assert.deepEqual(await client.finishSignIn(), { status: 'SignedIn', user: 'fixture-user' })
-  assert.deepEqual(transport.requests.map(({ method }) => method), ['signIn', 'workspace/executeCommand', 'checkStatus'])
+  assert.deepEqual(await client.finishSignIn(), { status: 'OK', user: 'fixture-user' })
+  assert.deepEqual(transport.requests.map(({ method }) => method), ['signIn', 'workspace/executeCommand', 'checkStatus', 'checkStatus'])
   assert.deepEqual(transport.requests[1].params, { command: 'github.copilot.finishDeviceFlow', arguments: [] })
+  assert.deepEqual(transport.requests.slice(2).map(({ params }) => params.options.localChecksOnly), [true, false])
   assert.ok(!JSON.stringify(transport.requests).includes('must-not-escape'))
   await client.close()
 })
@@ -66,7 +67,7 @@ test('device flow waits for authorization and opens only the approved GitHub URL
   const show = transport.serverRequests.get('window/showDocument')!
   const valid = { uri: 'https://github.com/login/device' }
   assert.deepEqual(await show(valid), { success: false })
-  transport.responder = async method => {
+  transport.responder = async (method, params) => {
     if (method === 'signIn') return { userCode: 'ABCD-EFGH', command: { command: 'github.copilot.finishDeviceFlow', arguments: [] } }
     if (method === 'workspace/executeCommand') {
       assert.deepEqual(await show({ uri: 'https://example.invalid/login/device' }), { success: false })
@@ -74,13 +75,64 @@ test('device flow waits for authorization and opens only the approved GitHub URL
       assert.deepEqual(await show(valid), { success: false })
       return null
     }
-    return { status: ++statusChecks === 1 ? 'NotSignedIn' : 'OK', user: 'fixture-user' }
+    if (!params.options.localChecksOnly) return { status: 'OK', user: 'fixture-user' }
+    return { status: ++statusChecks === 1 ? 'NotSignedIn' : 'MaybeOK', user: 'fixture-user' }
   }
   await client.beginSignIn()
   await assert.rejects(client.beginSignIn(), /already signing in/)
   assert.deepEqual(await client.finishSignIn(), { status: 'OK', user: 'fixture-user' })
   assert.equal(statusChecks, 2)
   assert.equal(opens, 1)
+})
+
+test('local authorization does not establish Copilot entitlement or expose status errors', async t => {
+  const transport = new FixtureTransport()
+  const client = new CopilotLanguageClient(transport)
+  t.after(() => client.close())
+  let entitlementError = false
+  transport.responder = async (method, params) => {
+    if (method === 'signIn') return { userCode: 'ABCD-EFGH', command: { command: 'github.copilot.finishDeviceFlow', arguments: [] } }
+    if (method === 'workspace/executeCommand') return null
+    if (params.options.localChecksOnly) return { status: 'MaybeOK' }
+    if (entitlementError) throw new Error('provider response must stay private')
+    return { status: 'NotAuthorized', internal: 'provider response must stay private' }
+  }
+  await client.beginSignIn()
+  assert.deepEqual(await client.finishSignIn(), { status: 'NotAuthorized' })
+  entitlementError = true
+  await client.beginSignIn()
+  await assert.rejects(client.finishSignIn(), { message: 'GitHub authorization completed, but Ion could not verify Copilot access.' })
+})
+
+test('an existing GitHub sign-in checks entitlement without starting another device flow', async t => {
+  const transport = new FixtureTransport()
+  const client = new CopilotLanguageClient(transport)
+  t.after(() => client.close())
+  transport.responder = async (method, params) => method === 'signIn'
+    ? { status: 'AlreadySignedIn', user: 'fixture-user' }
+    : { status: params.options.localChecksOnly ? 'MaybeOK' : 'OK', user: 'fixture-user' }
+  assert.deepEqual(await client.beginSignIn(), { account: { status: 'OK', user: 'fixture-user' } })
+  assert.deepEqual(transport.requests.map(({ method, params }) => [method, params]), [
+    ['signIn', {}], ['checkStatus', { options: { localChecksOnly: false } }],
+  ])
+  await assert.rejects(client.finishSignIn(), /Start Copilot sign-in/)
+})
+
+test('activation checks entitlement only when a saved GitHub sign-in exists', async t => {
+  const transport = new FixtureTransport()
+  const client = new CopilotLanguageClient(transport)
+  t.after(() => client.close())
+  let signedIn = false
+  transport.responder = async (method, params) => {
+    assert.equal(method, 'checkStatus')
+    return { status: params.options.localChecksOnly ? (signedIn ? 'MaybeOK' : 'NotSignedIn') : 'OK' }
+  }
+  const signal = new AbortController().signal
+  assert.equal((await client.refreshAccountStatus(signal)).kind, 'Error')
+  assert.equal(transport.requests.length, 1)
+  signedIn = true
+  assert.equal((await client.refreshAccountStatus(signal)).kind, 'Normal')
+  assert.deepEqual(transport.requests.map(({ params }) => params.options.localChecksOnly), [true, true, false])
 })
 
 test('completion synchronizes only the active document and reports show, partial and accepted events', async () => {

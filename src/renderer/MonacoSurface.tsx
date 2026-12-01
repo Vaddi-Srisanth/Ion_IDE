@@ -8,6 +8,7 @@ import 'monaco-editor/editor/contrib/comment/browser/comment.js';
 import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js';
 import 'monaco-editor/editor/contrib/wordOperations/browser/wordOperations.js';
 import 'monaco-editor/editor/contrib/suggest/browser/suggestController.js';
+import 'monaco-editor/editor/contrib/inlineCompletions/browser/inlineCompletions.contribution.js';
 import 'monaco-editor/editor/contrib/hover/browser/hoverContribution.js';
 import 'monaco-editor/editor/contrib/parameterHints/browser/parameterHints.js';
 import 'monaco-editor/editor/contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.js';
@@ -557,7 +558,11 @@ export default function MonacoSurface({
   }, [debugEnabled, documents, modelPool, onActions, ownerKey]);
 
   useEffect(() => clearEditorTheme, []);
-  useEffect(() => { editorRef.current?.updateOptions({ inlineSuggest: { enabled: copilotActive } }) }, [copilotActive]);
+  useEffect(() => {
+    const options = { inlineSuggest: { enabled: copilotActive } };
+    editorRef.current?.updateOptions(options);
+    secondaryRef.current?.updateOptions(options);
+  }, [copilotActive]);
   useLayoutEffect(() => {
     if (copilotActive) return () => { void window.ion.copilot.closeDocument().catch(() => {}); };
   }, [copilotActive, sourceHidden, tab?.id, tab?.path, tab?.epoch]);
@@ -586,7 +591,7 @@ export default function MonacoSurface({
       fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace', fontLigatures: false, fontSize,
       lineNumbers: lineNumbers ? 'on' : 'off', wordWrap: wordWrap ? 'on' : 'off',
       renderValidationDecorations: 'off', quickSuggestions: false, suggestOnTriggerCharacters: false,
-      wordBasedSuggestions: 'off', inlineSuggest: { enabled: false }, codeLens: false,
+      wordBasedSuggestions: 'off', inlineSuggest: { enabled: copilotActiveRef.current }, codeLens: false,
       stickyScroll: { enabled: false }, links: false, tabCompletion: 'off', overviewRulerLanes: 0,
       occurrencesHighlight: 'off', smoothScrolling: false, cursorBlinking: 'solid', cursorSmoothCaretAnimation: 'off',
     });

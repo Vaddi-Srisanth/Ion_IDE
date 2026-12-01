@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { CopilotDocument, CopilotInlineCompletion, CopilotPosition, CopilotStatus } from '../../shared/copilot'
+import type { CopilotAccountStatus, CopilotDocument, CopilotInlineCompletion, CopilotPosition, CopilotSignInStart, CopilotStatus } from '../../shared/copilot'
 import { checkedCopilotDocument, checkedCopilotPosition, containsRecognizableCredential } from './boundary'
 export type { CopilotDocument, CopilotInlineCompletion, CopilotPosition, CopilotStatus } from '../../shared/copilot'
 
@@ -16,7 +16,7 @@ const itemLimit = 5
 const itemTextLimit = 16 * 1024
 const identityCommand = 'github.copilot.didAcceptCompletionItem'
 const deviceFlowTimeout = 15 * 60_000
-const validAccountStatus = new Set(['OK', 'MaybeOk', 'AlreadySignedIn', 'SignedIn', 'NotAuthorized', 'NotSignedIn'])
+const validAccountStatus = new Set(['OK', 'MaybeOK', 'AlreadySignedIn', 'SignedIn', 'NotAuthorized', 'NotSignedIn'])
 const statusMessages: Record<CopilotStatus['kind'], string> = {
   Normal: 'GitHub Copilot is ready.',
   Warning: 'GitHub Copilot reported a temporary issue.',
@@ -88,17 +88,42 @@ export class CopilotLanguageClient {
 
   status(): CopilotStatus { return { ...this.statusValue } }
 
-  /** Uses GitHub's local-only status check; no token or credential reaches the caller. */
-  async checkStatus(signal?: AbortSignal): Promise<{ status: string; user?: string }> {
-    const value = object(await this.transport.request('checkStatus', { options: { localChecksOnly: true } }, 5000, signal))
+  /** Check local authorization or confirm server-side Copilot access without returning credentials. */
+  async checkStatus(signal?: AbortSignal, scope: 'local' | 'entitlement' = 'local'): Promise<CopilotAccountStatus> {
+    const value = object(await this.transport.request('checkStatus', { options: { localChecksOnly: scope === 'local' } }, 5000, signal))
     if (typeof value?.status !== 'string' || !validAccountStatus.has(value.status)) throw new Error('GitHub Copilot returned an invalid account status.')
     const user = typeof value.user === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value.user) && !containsRecognizableCredential(value.user)
       ? value.user : undefined
     return { status: value.status, ...(user ? { user } : {}) }
   }
 
+  private async confirmEntitlement(signal: AbortSignal): Promise<CopilotAccountStatus> {
+    try {
+      const entitlement = await this.checkStatus(signal, 'entitlement')
+      signal.throwIfAborted()
+      return entitlement
+    } catch {
+      signal.throwIfAborted()
+      throw new Error('GitHub authorization completed, but Ion could not verify Copilot access.')
+    }
+  }
+
+  async refreshAccountStatus(signal: AbortSignal): Promise<CopilotStatus> {
+    let account: CopilotAccountStatus | undefined
+    try {
+      const local = await this.checkStatus(signal)
+      account = local.status === 'NotSignedIn' ? local : await this.confirmEntitlement(signal)
+    } catch { /* A failed check leaves entitlement unconfirmed. */ }
+    if (signal.aborted || this.closed) return this.status()
+    if (account?.status === 'OK') this.statusValue = { kind: 'Normal', message: statusMessages.Normal, busy: false }
+    else if (account?.status === 'NotSignedIn') this.statusValue = { kind: 'Error', message: 'Sign in to GitHub Copilot from the command palette.', busy: false }
+    else if (account?.status === 'NotAuthorized') this.statusValue = { kind: 'Error', message: 'This GitHub account is not authorized to use Copilot.', busy: false }
+    else this.statusValue = { kind: 'Warning', message: 'Ion could not confirm GitHub Copilot access.', busy: false }
+    return this.status()
+  }
+
   /** Begins the official device flow and retains the server command in main only. */
-  async beginSignIn(signal?: AbortSignal): Promise<{ userCode: string }> {
+  async beginSignIn(signal?: AbortSignal): Promise<CopilotSignInStart> {
     if (this.closed || this.signIn) throw new Error('GitHub Copilot is already signing in or is disabled.')
     const flow = { controller: new AbortController(), userCode: undefined as string | undefined, executing: false, browserOpened: false }
     this.signIn = flow
@@ -106,6 +131,10 @@ export class CopilotLanguageClient {
     try {
       const value = object(await this.transport.request('signIn', {}, 10_000, combined))
       combined.throwIfAborted()
+      if (value?.status === 'AlreadySignedIn' && value.userCode === undefined && value.command === undefined) {
+        try { return { account: await this.confirmEntitlement(combined) } }
+        finally { if (this.signIn === flow) this.signIn = undefined }
+      }
       const command = object(value?.command)
       if (typeof value?.userCode !== 'string' || !/^[A-Z0-9-]{4,16}$/.test(value.userCode)
         || command?.command !== 'github.copilot.finishDeviceFlow'
@@ -121,7 +150,7 @@ export class CopilotLanguageClient {
   }
 
   /** Completes only the command returned by the official sign-in request. */
-  async finishSignIn(signal?: AbortSignal): Promise<{ status: string; user?: string }> {
+  async finishSignIn(signal?: AbortSignal): Promise<CopilotAccountStatus> {
     const flow = this.signIn
     if (!flow?.userCode || flow.executing) throw new Error('Start Copilot sign-in before completing it.')
     flow.executing = true
@@ -134,7 +163,7 @@ export class CopilotLanguageClient {
         combined.throwIfAborted()
         const status = await this.checkStatus(combined)
         combined.throwIfAborted()
-        if (status.status !== 'NotSignedIn') return status
+        if (status.status !== 'NotSignedIn') return await this.confirmEntitlement(combined)
         await delay(1000, undefined, { signal: combined })
       }
     } catch (error) {

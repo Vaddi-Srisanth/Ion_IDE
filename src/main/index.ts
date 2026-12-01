@@ -1458,13 +1458,14 @@ function registerIpc(): void {
           await shell.openExternal('https://github.com/login/device')
         },
       }, controller.signal)
-      if (!current()) {
+      const status = current() ? await service.client.refreshAccountStatus(controller.signal) : undefined
+      if (!current() || !status) {
         controller.abort()
         await service.close()
         throw new Error('The workspace changed before GitHub Copilot could start.')
       }
       copilotSession = { target, controller, roots, kind, client: service.client, close: service.close }
-      return service.client.status()
+      return status
     } finally {
       target.removeListener('closed', closed)
       if (copilotStartingController === controller) {
