@@ -167,7 +167,10 @@ let runTrust: Promise<import('./run-trust').RunTrustStore> | undefined
 const getRunTrust = () => runTrust ??= import('./run-trust').then(({ RunTrustStore }) =>
   new RunTrustStore(join(app.getPath('userData'), 'run-trust.json')))
 const earlyFiles: string[] = []
-let copilotSession: { target: BrowserWindow; controller: AbortController; roots: string[]; client: import('./copilot/client').CopilotLanguageClient; close(): Promise<void> } | undefined
+type CopilotSession = { target: BrowserWindow; controller: AbortController; roots: string[]; close(): Promise<void> }
+  & ({ kind: 'github'; client: import('./copilot/client').CopilotLanguageClient }
+    | { kind: 'custom'; model: string })
+let copilotSession: CopilotSession | undefined
 let copilotStartingController: AbortController | undefined
 let copilotStartingRoots: string[] = []
 const pendingCopilotRequests = new Map<string, AbortController>()
@@ -253,6 +256,15 @@ let projectHandlers: ReturnType<typeof import('./projects/ipc').createProjectHan
 let sharedProviderVault: Promise<ProviderVault> | undefined
 function providerVault(): Promise<ProviderVault> {
   return sharedProviderVault ??= import('./provider-vault').then(({ createProviderVault }) => createProviderVault(app.getPath('userData')))
+}
+let leetcodeSessionInstance: Promise<import('./practice/leetcode-session').LeetCodeSession> | undefined
+function leetcodeSession() {
+  return leetcodeSessionInstance ??= import('./practice/leetcode-session').then(({ LeetCodeSession }) =>
+    new LeetCodeSession(LeetCodeSession.storagePath(app.getPath('userData'))))
+}
+async function leetcodeClient() {
+  const { LeetCodeClient } = await import('./practice/leetcode-client')
+  return new LeetCodeClient(await leetcodeSession())
 }
 const projects = () => import('./projects/ipc').then(({ createProjectHandlers }) => projectHandlers ??= createProjectHandlers({
   profile: () => app.getPath('userData'),
@@ -1366,14 +1378,40 @@ function registerIpc(): void {
   handle('recovery-read', (_target, id) => recovery.read(id))
   handle('recovery-write', (_target, draft) => recovery.write(draft))
   handle('recovery-remove', (_target, ids) => recovery.remove(ids))
-  handle('copilot-activate', async target => {
-    if (copilotSession?.target === target) return copilotSession.client.status()
+  handle('copilot-custom-ready', async () => {
+    try { const settings = await (await providerVault()).get(); return settings.hasKey && Boolean(settings.model) }
+    catch { return false }
+  })
+  handle('copilot-activate', async (target, providerKind) => {
+    const kind = providerKind === 'custom' ? 'custom' : 'github'
+    if (copilotSession?.target === target && copilotSession.kind === kind) {
+      return copilotSession.kind === 'github' ? copilotSession.client.status()
+        : { kind: 'Normal' as const, message: `Custom AI completions active (${copilotSession.model}).`, busy: false }
+    }
+    if (copilotSession?.target === target) await stopCopilotSession()
+    const scope = files
+    const roots = [...scope.rootPaths]
+    if (!roots.length) throw new Error('Open a workspace folder before enabling inline completions.')
+    if (kind === 'custom') {
+      const vault = await providerVault()
+      const settings = await vault.get()
+      if (!settings.hasKey || !settings.model) throw new Error('Configure a provider base URL, model, and API key before enabling custom AI completions.')
+      const approval = await dialog.showMessageBox(target, {
+        type: 'warning', buttons: ['Cancel', 'Enable custom completions'], defaultId: 0, cancelId: 0,
+        message: 'Enable custom AI completions for this workspace?',
+        detail: `While enabled, the active editor file's contents around your cursor are sent to your configured provider (${settings.endpoint}, model ${settings.model}) to generate inline suggestions. Your API key stays encrypted in Ion and never leaves this computer except as the authorization header to that provider. You can disable it at any time.\n\nWorkspace: ${roots.join('\n')}`,
+      })
+      if (approval.response !== 1 || target !== window || scope !== files) throw new Error('Custom AI completions were not enabled.')
+      const controller = new AbortController()
+      const closed = () => controller.abort(new Error('The Ion window closed.'))
+      target.once('closed', closed)
+      copilotSession = { target, controller, roots, kind: 'custom', model: settings.model,
+        close: async () => { target.removeListener('closed', closed) } }
+      return { kind: 'Normal', message: `Custom AI completions active (${settings.model}).`, busy: false }
+    }
     if (!(process.platform === 'darwin' && process.arch === 'arm64') && !(process.platform === 'win32' && process.arch === 'x64')) {
       throw new Error('GitHub Copilot requires macOS Apple Silicon or Windows x64.')
     }
-    const scope = files
-    const roots = [...scope.rootPaths]
-    if (!roots.length) throw new Error('Open a workspace folder before enabling GitHub Copilot.')
     const approval = await dialog.showMessageBox(target, {
       type: 'warning', buttons: ['Cancel', 'Enable Copilot'], defaultId: 0, cancelId: 0,
       message: 'Enable GitHub Copilot for this workspace?',
@@ -1394,7 +1432,7 @@ function registerIpc(): void {
     const service = await startCopilotService({ executable, profile: join(app.getPath('userData'), 'copilot-profile'),
       root: roots[0] ?? null, workspaceRoots: roots, applicationVersion: app.getVersion() }, controller.signal)
     if (target !== window || scope !== files) { controller.abort(); await service.close(); throw new Error('The workspace changed before GitHub Copilot could start.') }
-    copilotSession = { target, controller, roots, client: service.client, close: service.close }
+    copilotSession = { target, controller, roots, kind: 'github', client: service.client, close: service.close }
     return service.client.status()
     } finally {
       target.removeListener('closed', closed)
@@ -1403,14 +1441,17 @@ function registerIpc(): void {
     }
   })
   handle('copilot-deactivate', async () => { await stopCopilotSession() })
-  handle('copilot-status', target => copilotSession?.target === target ? copilotSession.client.status()
-    : { kind: 'Inactive', message: 'GitHub Copilot is disabled.', busy: false })
+  handle('copilot-status', target => {
+    if (copilotSession?.target !== target) return { kind: 'Inactive' as const, message: 'Inline completions are disabled.', busy: false }
+    return copilotSession.kind === 'github' ? copilotSession.client.status()
+      : { kind: 'Normal' as const, message: `Custom AI completions active (${copilotSession.model}).`, busy: false }
+  })
   handle('copilot-close-document', async target => {
-    if (copilotSession?.target === target) await copilotSession.client.closeDocument()
+    if (copilotSession?.target === target && copilotSession.kind === 'github') await copilotSession.client.closeDocument()
   })
   handle('copilot-sign-in', async target => {
     const current = copilotSession
-    if (!current || current.target !== target) throw new Error('Enable GitHub Copilot first.')
+    if (!current || current.target !== target || current.kind !== 'github') throw new Error('Sign-in applies only to GitHub Copilot. Enable it first.')
     const { userCode } = await current.client.beginSignIn(current.controller.signal)
     await shell.openExternal('https://github.com/login/device')
     const answer = await dialog.showMessageBox(target, {
@@ -1422,37 +1463,51 @@ function registerIpc(): void {
   })
   handle('copilot-sign-out', async target => {
     const current = copilotSession
-    if (!current || current.target !== target) throw new Error('Enable GitHub Copilot first.')
+    if (!current || current.target !== target || current.kind !== 'github') throw new Error('Sign-in applies only to GitHub Copilot. Enable it first.')
     return current.client.signOut(current.controller.signal)
   })
   handle('copilot-complete', async (target, requestId, documentValue, at, triggerKind) => {
     const current = copilotSession
     if (!current || current.target !== target || typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId)
-      || pendingCopilotRequests.size >= 8 || !documentValue || typeof documentValue !== 'object') throw new Error('Enable GitHub Copilot first.')
+      || pendingCopilotRequests.size >= 8 || !documentValue || typeof documentValue !== 'object') throw new Error('Enable inline completions first.')
     const requestController = new AbortController()
     pendingCopilotRequests.set(requestId, requestController)
     const document = documentValue as import('./copilot/client').CopilotDocument
     try {
       let path: string
-      try { path = fileURLToPath(new URL(document.uri)) } catch { throw new Error('Copilot accepts only an open local workspace file.') }
+      try { path = fileURLToPath(new URL(document.uri)) } catch { throw new Error('Completions accept only an open local workspace file.') }
       const inspected = await files.inspect(path, 'file')
-      if (!files.rootFor(inspected.path)) throw new Error('Copilot accepts only an active file in the open workspace.')
-      if (current !== copilotSession || target !== window) throw new Error('GitHub Copilot session ended.')
-      return await current.client.complete(document, at as import('./copilot/client').CopilotPosition, triggerKind as 1 | 2, requestController.signal)
+      if (!files.rootFor(inspected.path)) throw new Error('Completions accept only an active file in the open workspace.')
+      if (current !== copilotSession || target !== window) throw new Error('The completion session ended.')
+      const position = at as import('./copilot/client').CopilotPosition
+      if (current.kind === 'custom') {
+        const { requestCustomCompletion } = await import('./copilot/custom')
+        return await requestCustomCompletion(await providerVault(), document, position, requestController.signal)
+      }
+      return await current.client.complete(document, position, triggerKind as 1 | 2, requestController.signal)
     } finally { pendingCopilotRequests.delete(requestId) }
   })
   handle('copilot-cancel-completion', async (target, requestId) => {
     if (typeof requestId === 'string' && copilotSession?.target === target) pendingCopilotRequests.get(requestId)?.abort(new Error('Completion request cancelled.'))
   })
   handle('copilot-shown', async (target, id) => {
-    if (copilotSession?.target === target && typeof id === 'string') await copilotSession.client.shown(id)
+    if (copilotSession?.target === target && copilotSession.kind === 'github' && typeof id === 'string') await copilotSession.client.shown(id)
   })
   handle('copilot-partial', async (target, id, count) => {
-    if (copilotSession?.target === target && typeof id === 'string') await copilotSession.client.partiallyAccepted(id, count as number)
+    if (copilotSession?.target === target && copilotSession.kind === 'github' && typeof id === 'string') await copilotSession.client.partiallyAccepted(id, count as number)
   })
   handle('copilot-accepted', async (target, id) => {
-    if (copilotSession?.target === target && typeof id === 'string') await copilotSession.client.accepted(id)
+    if (copilotSession?.target === target && copilotSession.kind === 'github' && typeof id === 'string') await copilotSession.client.accepted(id)
   })
+  handle('leetcode-status', async () => (await leetcodeSession()).status())
+  handle('leetcode-sign-in', async target => (await leetcodeSession()).signIn(target))
+  handle('leetcode-sign-out', async () => (await leetcodeSession()).signOut())
+  handle('leetcode-list', async (_target, filters) => (await leetcodeClient()).list((filters ?? {}) as import('../shared/leetcode').LeetCodeFilters))
+  handle('leetcode-get', async (_target, slug) => (await leetcodeClient()).get(String(slug)))
+  handle('leetcode-run', async (_target, slug, langSlug, code, input) =>
+    (await leetcodeClient()).run(String(slug), String(langSlug), String(code), String(input ?? '')))
+  handle('leetcode-submit', async (_target, slug, langSlug, code) =>
+    (await leetcodeClient()).submit(String(slug), String(langSlug), String(code)))
   handle('get-preferences', async () => {
     const result = await preferences.get()
     applyProfile(result.settings.resourceProfile)

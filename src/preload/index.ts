@@ -39,7 +39,8 @@ function buffered<T>(channel: string): (callback: (value: T) => void) => () => v
 
 const bridge: IonBridge = {
   copilot: {
-    activate: () => ipcRenderer.invoke('ion:copilot-activate'),
+    activate: provider => ipcRenderer.invoke('ion:copilot-activate', provider),
+    customReady: () => ipcRenderer.invoke('ion:copilot-custom-ready'),
     deactivate: () => ipcRenderer.invoke('ion:copilot-deactivate'),
     status: () => ipcRenderer.invoke('ion:copilot-status'),
     beginSignIn: () => ipcRenderer.invoke('ion:copilot-sign-in'),
@@ -50,6 +51,15 @@ const bridge: IonBridge = {
     shown: id => ipcRenderer.invoke('ion:copilot-shown', id),
     partiallyAccepted: (id, acceptedLength) => ipcRenderer.invoke('ion:copilot-partial', id, acceptedLength),
     accepted: id => ipcRenderer.invoke('ion:copilot-accepted', id),
+  },
+  leetcode: {
+    status: () => ipcRenderer.invoke('ion:leetcode-status'),
+    signIn: () => ipcRenderer.invoke('ion:leetcode-sign-in'),
+    signOut: () => ipcRenderer.invoke('ion:leetcode-sign-out'),
+    list: filters => ipcRenderer.invoke('ion:leetcode-list', filters),
+    get: slug => ipcRenderer.invoke('ion:leetcode-get', slug),
+    run: (slug, langSlug, code, input) => ipcRenderer.invoke('ion:leetcode-run', slug, langSlug, code, input),
+    submit: (slug, langSlug, code) => ipcRenderer.invoke('ion:leetcode-submit', slug, langSlug, code),
   },
   backup: {
     folders: () => ipcRenderer.invoke('ion:backup-folders'),

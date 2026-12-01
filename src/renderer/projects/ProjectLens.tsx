@@ -1,9 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ExplanationAction } from '../../shared/explanations'
 import type { Entry } from '../../shared/contracts'
-import type { ProjectLensBridge, ProjectLensOpenResult, ProjectLensReference, ProjectLensSnapshot } from '../../shared/project-lens'
+import type { ProjectLensBridge, ProjectLensFile, ProjectLensOpenResult, ProjectLensReference, ProjectLensSnapshot } from '../../shared/project-lens'
 import { Icon } from '../icons'
 import './project-lens.css'
+
+/** Top-level folder breakdown by inspected-file count, derived from existing snapshot data. */
+function topLevelStructure(files: readonly ProjectLensFile[]): { name: string; files: number }[] {
+  const dirs = new Map<string, number>()
+  let rootFiles = 0
+  for (const file of files) {
+    const slash = file.reference.path.indexOf('/')
+    if (slash < 0) rootFiles++
+    else { const top = file.reference.path.slice(0, slash); dirs.set(top, (dirs.get(top) ?? 0) + 1) }
+  }
+  const out = [...dirs.entries()].map(([name, count]) => ({ name, files: count }))
+    .sort((a, b) => b.files - a.files || a.name.localeCompare(b.name))
+  if (rootFiles) out.push({ name: '(root)', files: rootFiles })
+  return out.slice(0, 12)
+}
+
+/** A plain-language, evidence-grounded one-liner for "what is this project?" */
+function describeProject(snapshot: ProjectLensSnapshot): string {
+  const declared = snapshot.frameworks.filter(item => item.confidence === 'declared').map(item => item.name)
+  const names = [...new Set((declared.length ? declared : snapshot.frameworks.map(item => item.name)))].slice(0, 3)
+  const top = snapshot.languages[0]?.label
+  const frameworkPart = names.length ? names.join(' + ') : null
+  if (frameworkPart && top) return `Looks like a ${frameworkPart} project, mostly ${top}.`
+  if (frameworkPart) return `Looks like a ${frameworkPart} project.`
+  if (top) return `Mostly a ${top} project by file count.`
+  return 'A local folder — no declared frameworks were detected.'
+}
 
 interface Props {
   root: Entry
@@ -67,6 +94,14 @@ export function ProjectLens({ root, bridge, onOpen, canExplain, onExplain }: Pro
     disabled={busy || opening !== null} title={'Open inspected evidence: ' + reference.path} onClick={() => void open(reference)}>
     <span>{label}</span><Icon name="diagonal" size={11}/></button>
   const ready = snapshot && (snapshot.status === 'complete' || snapshot.status === 'partial')
+  const overviewLangs = snapshot ? snapshot.languages.slice(0, 6) : []
+  const totalLangFiles = snapshot ? snapshot.languages.reduce((sum, item) => sum + item.files, 0) || 1 : 1
+  const otherLangFiles = totalLangFiles - overviewLangs.reduce((sum, item) => sum + item.files, 0)
+  const entryPoint = snapshot ? snapshot.entryPoints.find(item => item.kind === 'existing-candidate') ?? snapshot.entryPoints[0] : undefined
+  const frameworkCount = snapshot ? new Set(snapshot.frameworks.map(item => item.name)).size : 0
+  const dependencyCount = snapshot ? snapshot.manifests.reduce((sum, item) => sum + item.dependencies.length, 0) : 0
+  const structure = snapshot ? topLevelStructure(snapshot.files) : []
+  const pct = (value: number) => Math.round((value / totalLangFiles) * 100)
 
   return <section className="project-lens" data-testid="project-lens" aria-labelledby="project-lens-heading">
     <header className="project-lens-heading">
@@ -78,7 +113,35 @@ export function ProjectLens({ root, bridge, onOpen, canExplain, onExplain }: Pro
     {busy && <p role="status">Inspecting bounded file metadata and local manifests… No scripts are executed.</p>}
     {!snapshot && !busy && <p className="project-lens-note">Analyze only when you need it. Source and document contents stay unread. File presence and declarations do not verify working behavior.</p>}
     {snapshot && !ready && <p role="status">{snapshot.status === 'invalidated' ? 'The workspace changed. Analyze again to view current evidence.' : 'Analysis cancelled.'}</p>}
-    {ready && <div className="project-lens-results">
+    {ready && snapshot && <div className="project-lens-results">
+      <section className="project-lens-overview" aria-label="Project overview">
+        <h4 className="project-lens-overview-name"><Icon name="map" size={14}/> {root.name}</h4>
+        <p className="project-lens-overview-line">{describeProject(snapshot)}</p>
+        <div className="project-lens-stats">
+          <div><strong>{snapshot.languages[0]?.label ?? '—'}</strong><span>Primary language</span></div>
+          <div><strong>{frameworkCount || '—'}</strong><span>Frameworks &amp; tools</span></div>
+          <div><strong>{dependencyCount}</strong><span>Dependencies</span></div>
+          <div><strong>{snapshot.counts.filesInspected}</strong><span>Files inspected</span></div>
+        </div>
+        {entryPoint && <p className="project-lens-overview-entry"><span>Entry</span> {link(entryPoint.reference, entryPoint.path)}</p>}
+        {overviewLangs.length > 0 && <>
+          <div className="project-lens-bar" role="img"
+            aria-label={'Language mix by file count: ' + overviewLangs.map(item => `${item.label} ${pct(item.files)} percent`).join(', ')}>
+            {overviewLangs.map((item, index) => <span key={item.id} className={'seg seg-' + (index % 6)}
+              style={{ width: pct(item.files) + '%' }} title={`${item.label}: ${item.files}`}/>)}
+            {otherLangFiles > 0 && <span className="seg seg-other" style={{ width: pct(otherLangFiles) + '%' }} title={`Other: ${otherLangFiles}`}/>}
+          </div>
+          <ul className="project-lens-legend">
+            {overviewLangs.map((item, index) => <li key={item.id}><span className={'dot dot-' + (index % 6)}/>{item.label} <em>{item.files}</em></li>)}
+            {otherLangFiles > 0 && <li><span className="dot dot-other"/>Other <em>{otherLangFiles}</em></li>}
+          </ul>
+        </>}
+        {structure.length > 0 && <div className="project-lens-structure">
+          <h5>Top-level structure</h5>
+          <ul>{structure.map(dir => <li key={dir.name}><span><Icon name={dir.name === '(root)' ? 'file' : 'folder'} size={12}/> {dir.name}</span><span>{dir.files}</span></li>)}</ul>
+        </div>}
+      </section>
+
       {onExplain && <section className="project-lens-online" aria-label="Optional project explanations">
         <h4>Ask about this project</h4>
         <p className="project-lens-note">Optional online explanations. Choose evidence, then review exactly what leaves this computer. Nothing is sent automatically.</p>

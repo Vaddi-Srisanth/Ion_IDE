@@ -1,7 +1,7 @@
 {
   "name": "ion-ide",
   "productName": "Ion IDE",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "An offline-first desktop IDE for writing and running your own code.",
   "private": true,
   "type": "module",

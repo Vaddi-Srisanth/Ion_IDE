@@ -62,15 +62,15 @@ type Dialog =
 
 async function loadPanel(mode: OptionalPanel) {
   switch (mode) {
-    case 'learn': return { mode, Component: (await import('./learning/LearningPane')).LearningPane };
     case 'projects': return { mode, Component: (await import('./projects/ProjectsPanel')).default };
-    case 'practice': return { mode, Component: (await import('./practice/PracticePane')).PracticePane };
+    case 'practice': return { mode, Component: (await import('./leetcode/LeetCodePane')).default };
+    default: return undefined;
   }
 }
 
-type LoadedPanel = Awaited<ReturnType<typeof loadPanel>>;
+type LoadedPanel = NonNullable<Awaited<ReturnType<typeof loadPanel>>>;
 type PanelContent = { key: string; module: LoadedPanel } | { key: string; error: string };
-const modeNames: Record<WorkspaceMode, string> = { free: 'Code', learn: 'Learn', projects: 'Projects', practice: 'Practice Lab' };
+const modeNames: Record<WorkspaceMode, string> = { free: 'Code', learn: 'Learn', projects: 'Project Lens', practice: 'LeetCode' };
 const bridge = window.ion;
 const Commands = lazy(async () => ({ default: (await import('./CommandPicker')).Commands }));
 const QuickOpen = lazy(async () => ({ default: (await import('./CommandPicker')).QuickOpen }));
@@ -164,16 +164,15 @@ export function App() {
     if (visibility === 'hidden') return;
     setPackLibrary(library);
   }, []);
-  const [packLoadError, setPackLoadError] = useState<string>();
-  const [packAttempt, setPackAttempt] = useState(0);
+  const [, setPackLoadError] = useState<string>();
+  const [packAttempt] = useState(0);
   const [runReport, setRunReport] = useState<RunReport | null>(null);
   const [selectedProblem, setSelectedProblem] = useState<number>();
-  const [lensSelection, setLensSelection] = useState<{ diagnostic: LearningDiagnostic; request: number }>();
+  const [, setLensSelection] = useState<{ diagnostic: LearningDiagnostic; request: number }>();
   const lensRequest = useRef(0);
-  const [practiceExercise, setPracticeExercise] = useState<string>();
+  const [, setPracticeExercise] = useState<string>();
   const practiceDraft = useRef(false);
   const projectDraft = useRef(false);
-  const markPracticeDraft = useCallback((dirty: boolean) => { practiceDraft.current = dirty; }, []);
   const markProjectDraft = useCallback((dirty: boolean) => { projectDraft.current = dirty; }, []);
   const closeAuxiliary = useCallback(() => {
     setAuxiliaryVisible(false);
@@ -292,7 +291,7 @@ export function App() {
 
   const [treeRevision, setTreeRevision] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [tutorLesson, setTutorLesson] = useState<{ packId: string; lessonId: string; request: number }>();
+  const [, setTutorLesson] = useState<{ packId: string; lessonId: string; request: number }>();
   const explanationOpening = useRef(false);
   const explanationMode = useRef(mode);
   explanationMode.current = mode;
@@ -325,11 +324,11 @@ export function App() {
     clearTimeout(noticeTimer.current);
     noticeTimer.current = setTimeout(() => setNotice(null), error ? 8500 : 4200);
   }, []);
-  const enableCopilot = useCallback(async () => {
+  const enableCopilot = useCallback(async (provider: 'github' | 'custom' = 'github') => {
     try {
-      const status = await bridge.copilot.activate();
+      const status = await bridge.copilot.activate(provider);
       setCopilotActive(true);
-      notify(status.message || 'GitHub Copilot enabled.');
+      notify(status.message || (provider === 'custom' ? 'Custom AI completions enabled.' : 'GitHub Copilot enabled.'));
     } catch (reason) { if (!/was not enabled|cancelled/i.test(errorMessage(reason))) notify(errorMessage(reason), true); }
   }, [bridge, notify]);
   const signInCopilot = useCallback(async () => {
@@ -558,7 +557,7 @@ export function App() {
     // Start the local module and its desktop lease together. The panel can render
     // as soon as both resolve instead of waiting on the Suspense fallback.
     void Promise.all([loadPanel(panelMode), bridge.setOptionalPanel(panelMode, panelRoot)]).then(([module]) => {
-      if (current) setPanelContent({ key: panelKey, module });
+      if (current) setPanelContent(module ? { key: panelKey, module } : null);
     }, (reason: unknown) => {
       if (current) setPanelContent({ key: panelKey, error: errorMessage(reason) });
     });
@@ -1696,7 +1695,7 @@ export function App() {
           if (editor.current?.selectedText()) void openExplanation({ purpose: 'tutor', action: 'edit-code',
             question: 'Improve the selected code while preserving its intended behavior.' });
           break;
-        case 'enable-copilot': void enableCopilot(); break;
+        case 'enable-copilot': void enableCopilot(settings.copilotProvider); break;
         case 'sign-in-copilot': void signInCopilot(); break;
         case 'sign-out-copilot': void signOutCopilot(); break;
         case 'disable-copilot': void disableCopilot(); break;
@@ -1742,11 +1741,6 @@ export function App() {
       }
     };
   });
-
-  const learningPacks = {
-    packs: bridge.learningPacks, library: packLibrary, loadError: packLoadError,
-    onLibraryChange: applyPackLibrary, onRetry: () => setPackAttempt((attempt) => attempt + 1),
-  };
 
   function renderSourceControl() {
     if (!sourceControlVisible) return undefined;
@@ -1807,21 +1801,6 @@ export function App() {
     }
     const module = panelContent.module;
     switch (module.mode) {
-      case 'learn': return <module.Component canAskTutor={settings.resourceProfile === 'full'} lessonSelection={tutorLesson}
-        onTutor={({ packId, lessonId, diagnostic }) => void openExplanation({ purpose: 'tutor', action: diagnostic ? 'debug' : lessonId ? 'concept' : 'hint',
-          question: diagnostic ? 'Help me investigate this diagnostic without writing the solution.' : 'Help me understand this concept and reason about my own code.',
-          ...(packId && lessonId ? { lesson: { packId, lessonId } } : {}), ...(diagnostic ? { diagnostic } : {}) })} {...learningPacks} bridge={bridge.learning} includeCatalog={true}
-        practice={bridge.practice} onPrepareRun={(path) => saveMany(documents.affected(path))} onStopRun={stop}
-        onManageContent={() => setDialog({ kind: 'learning-content' })} onPractice={() => selectWorkspace('practice')}
-        feedback={runReport?.tabId === activeId || lensSelection ? feedback : undefined} onClose={closeAuxiliary}
-        lensEnabled={settings.learningLens} sourceCurrent={sourceCurrent} lensSelection={feedback ? lensSelection : undefined}
-        canRevealDiagnostic={(diagnostic) => problemRows.some(({ problem, canReveal }) => canReveal && problem.raw === diagnostic.raw)}
-        onRevealDiagnostic={(diagnostic) => revealProblem(problemRows.findIndex(({ problem, canReveal }) => canReveal && problem.raw === diagnostic.raw))}
-        onExercise={({ entry, problemId }, stayInLearn) => {
-          setPracticeExercise(problemId);
-          if (!stayInLearn) selectWorkspace('practice');
-          openEntry(entry);
-        }}/>;
       case 'projects': return <module.Component onExplain={(action: ExplanationAction, project: NonNullable<ExplanationRequest['project']>) => void openExplanation({ purpose: 'project-lens', action, project,
         question: action === 'health' ? 'Identify evidence-based potential issues and suggestions. Clearly state uncertainty; do not claim a verified vulnerability or score.'
           : action === 'teach-project' ? 'Give a beginner reading path with validated citations and concept-checking questions.'
@@ -1834,11 +1813,7 @@ export function App() {
           else openWorkbenchEntry(entry);
         }}
         beforeRun={() => saveMany(root ? documents.affected(root.path) : [])} onDirtyChange={markProjectDraft}/>;
-      case 'practice': return <module.Component bridge={bridge.practice} onOpenEntry={openEntry}
-        onLearn={() => selectWorkspace('learn')}
-        initialProblem={practiceExercise}
-        onPrepareRun={(path) => saveMany(documents.affected(path))}
-        onClose={closeAuxiliary} onDirtyChange={markPracticeDraft}/>;
+      case 'practice': return <module.Component bridge={bridge.leetcode} onClose={closeAuxiliary}/>;
     }
   }
 
@@ -1858,8 +1833,9 @@ export function App() {
     if (id === 'workspace-search') return Boolean(root);
     if (id === 'explain-selection' || id === 'edit-selection') return screen === 'editor'
       && settings.resourceProfile === 'full' && Boolean(editor.current?.selectedText());
-    if (id === 'enable-copilot') return Boolean(root) && !copilotActive && bridge.platform !== 'linux';
-    if (id === 'sign-in-copilot' || id === 'sign-out-copilot' || id === 'disable-copilot') return copilotActive;
+    if (id === 'enable-copilot') return Boolean(root) && !copilotActive && (settings.copilotProvider === 'custom' || bridge.platform !== 'linux');
+    if (id === 'sign-in-copilot' || id === 'sign-out-copilot') return copilotActive && settings.copilotProvider === 'github';
+    if (id === 'disable-copilot') return copilotActive;
     if (['quick-open', 'new-file', 'new-starter', 'open-file', 'open-folder', 'settings', 'toggle-terminal', 'focus-terminal', 'toggle-debug'].includes(id)) return true;
     if (screen !== 'editor') return false;
     switch (id) {
@@ -2048,6 +2024,13 @@ export function App() {
         <span className="local-status"><span className="signal"/>{screen === 'welcome' ? 'Local desktop' : modeNames[mode]}</span>
         <button className="profile-status" type="button" title="Open resource profile settings"
           onClick={() => setDialog({ kind: 'settings' })}>{settings.resourceProfile === 'minimal' ? 'Minimal' : 'Full'}</button>
+        {screen === 'editor' && <button className={`copilot-status${copilotActive ? ' active' : ''}`} type="button"
+          data-testid="copilot-status"
+          title={copilotActive ? 'AI inline completions are on — click to turn off'
+            : `Turn on AI inline completions (${settings.copilotProvider === 'custom' ? 'your API key' : 'GitHub Copilot'})`}
+          onClick={() => copilotActive ? void disableCopilot() : void enableCopilot(settings.copilotProvider)}>
+          <Icon name="bolt" size={12}/> {settings.copilotProvider === 'custom' ? 'Custom AI' : 'Copilot'}{copilotActive ? ' · on' : ''}
+        </button>}
         <span className={`status-notice ${!formatting && notice?.error ? 'error' : ''}`}
           role={!formatting && notice?.error ? 'alert' : 'status'} title={formatting ? 'Formatting document… Press Esc to cancel.' : notice?.message}>
           {formatting ? <><Icon name="clock" size={13}/><span>Formatting document… Press Esc to cancel.</span></>

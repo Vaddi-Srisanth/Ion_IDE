@@ -239,8 +239,11 @@ export default function MonacoSurface({
           const result = await window.ion.copilot.complete(requestId, { uri: Uri.file(currentTab.path).toString(), languageId: model.getLanguageId(),
             version: model.getVersionId(), text: model.getValue() }, { line: position.lineNumber - 1, character: position.column - 1 },
           context.triggerKind === languages.InlineCompletionTriggerKind.Explicit ? 1 : 2);
+          // Keep the suggestion through minor version drift from fast typing; Monaco
+          // re-requests on edits and reconciles display. Only drop it when the model
+          // itself is gone or swapped, or nothing came back.
           if (controller.signal.aborted || token.isCancellationRequested || instance.getModel() !== model
-            || model.isDisposed() || model.getVersionId() !== result[0]?.version) return { items: [] };
+            || model.isDisposed() || !result.length) return { items: [] };
           return { items: result.map(completion => ({
             copilotId: completion.id,
             insertText: completion.text,

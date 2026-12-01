@@ -71,6 +71,7 @@ const validators: Record<keyof Settings, (value: unknown) => boolean> = {
   saveBeforeRun: isBoolean,
   keepRunOutput: isBoolean,
   learningLens: isBoolean,
+  copilotProvider: (value) => value === 'github' || value === 'custom',
   notebookKernelLifetime: (value) => value === 'tab' || value === 'window',
   auxiliaryWidth: integerBetween(220, 620),
   explorerWidth: integerBetween(150, 620),

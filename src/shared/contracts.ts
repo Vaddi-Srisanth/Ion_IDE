@@ -80,6 +80,7 @@ export interface Settings {
   saveBeforeRun: boolean
   keepRunOutput: boolean
   learningLens: boolean
+  copilotProvider: 'github' | 'custom'
   notebookKernelLifetime: NotebookKernelLifetime
   auxiliaryWidth: number
   explorerWidth: number
@@ -110,6 +111,7 @@ export const defaultSettings: Readonly<Settings> = {
   saveBeforeRun: true,
   keepRunOutput: false,
   learningLens: true,
+  copilotProvider: 'github',
   notebookKernelLifetime: 'tab',
   auxiliaryWidth: 325,
   explorerWidth: 240,
@@ -194,6 +196,7 @@ export interface IonBridge {
   learning: LearningBridge
   learningPacks: LearningPacksBridge
   practice: PracticeBridge
+  leetcode: import('./leetcode').LeetCodeBridge
   projects: ProjectsBridge
   projectLens: import('./project-lens').ProjectLensBridge
   explanations: import('./explanations').ExplanationBridge

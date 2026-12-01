@@ -201,6 +201,14 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
           <input type="checkbox" checked={settings.automaticSuggestions}
             onChange={(event) => onChange({ automaticSuggestions: event.target.checked })}/>
         </label>
+        <div className="setting">
+          <label htmlFor="copilot-provider"><span><b>AI inline completions</b><small>GitHub Copilot, or your own OpenAI-compatible key (configured under Ask Ion). Enable from the status bar or command palette.</small></span></label>
+          <select id="copilot-provider" data-testid="copilot-provider" value={settings.copilotProvider}
+            onChange={(event) => onChange({ copilotProvider: event.target.value === 'custom' ? 'custom' : 'github' })}>
+            <option value="github">GitHub Copilot</option>
+            <option value="custom">Custom (your API key)</option>
+          </select>
+        </div>
       </div>
 
       <div className="settings-group">

@@ -3,8 +3,13 @@ export interface CopilotDocument { uri: string; languageId: string; version: num
 export interface CopilotInlineCompletion { id: string; text: string; range: { start: CopilotPosition; end: CopilotPosition }; version: number }
 export interface CopilotStatus { kind: 'Normal' | 'Error' | 'Warning' | 'Inactive'; message: string; busy: boolean }
 
+/** Which engine powers inline completions: official GitHub Copilot, or the user's own OpenAI-compatible key. */
+export type CopilotProviderKind = 'github' | 'custom'
+
 export interface CopilotBridge {
-  activate(): Promise<CopilotStatus>
+  activate(provider: CopilotProviderKind): Promise<CopilotStatus>
+  /** Whether a custom OpenAI-compatible provider (endpoint + model + key) is configured. */
+  customReady(): Promise<boolean>
   deactivate(): Promise<void>
   status(): Promise<CopilotStatus>
   beginSignIn(): Promise<{ status: string; user?: string }>
