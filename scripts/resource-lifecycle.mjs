@@ -89,7 +89,7 @@ await withScratch('resource-lifecycle', async (scratch) => {
     assert.equal(prior.outcome, 'test-verified')
     assert.equal(prior.stale, false)
 
-    await page.getByRole('button', { name: 'Toggle Projects panel' }).click()
+    await page.getByRole('button', { name: 'Toggle Project Lens panel' }).click()
     await page.getByTestId('projects-panel').waitFor({ state: 'detached' })
     await replaceCode(page, code('hidden save'), 'hidden save')
     await page.getByTestId('save-file').click()
@@ -99,7 +99,7 @@ await withScratch('resource-lifecycle', async (scratch) => {
     assert.equal(hidden.evidence[0].stale, true)
     assert.deepEqual(hidden.automatic ?? [], [])
 
-    await page.getByRole('button', { name: 'Toggle Projects panel' }).click()
+    await page.getByRole('button', { name: 'Toggle Project Lens panel' }).click()
     await page.getByTestId('projects-panel').waitFor()
     await page.locator('.project-test > summary').click()
     await page.locator('[data-testid="project-auto-test"][aria-pressed="false"]').waitFor()

@@ -135,9 +135,9 @@ async function stage(session, key) {
 }
 
 const panelInfo = {
-  learn: { name: 'Learn', id: 'learning-pane' },
-  projects: { name: 'Projects', id: 'projects-panel' },
-  practice: { name: 'Practice', id: 'practice-pane' },
+  learn: { toggleId: 'navigate-learn', id: 'learning-pane' },
+  projects: { toggleId: 'navigate-projects', id: 'projects-panel' },
+  practice: { toggleId: 'navigate-learn', id: 'practice-pane' },
 }
 
 function panelTimings(panels) {
@@ -297,12 +297,12 @@ async function workload(session, project) {
   report.modulesProfile = await page.evaluate(async () => (await window.ion.getPreferences()).settings.resourceProfile ?? 'legacy')
   await stage(session, 'beforeOptionalPanels')
   for (const [index, mode] of Object.keys(panelInfo).entries()) {
-    const { name, id } = panelInfo[mode]
+    const { toggleId, id } = panelInfo[mode]
     const panel = page.getByTestId(id)
     const firstMs = await switchWorkspace(page, mode)
     await populatePanel(session, mode)
     await stage(session, mode)
-    const toggle = page.getByRole('button', { name: `Toggle ${name} panel` })
+    const toggle = page.getByTestId(toggleId)
     const cycles = []
     const cycleCount = Math.floor(protocol.optionalCycles / 3) + (index < protocol.optionalCycles % 3 ? 1 : 0)
     for (let cycle = 0; cycle < cycleCount; cycle += 1) {

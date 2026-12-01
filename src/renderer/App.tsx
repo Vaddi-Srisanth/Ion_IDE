@@ -2076,7 +2076,9 @@ export function App() {
         <button className="profile-status" type="button" title="Open resource profile settings"
           onClick={() => setDialog({ kind: 'settings' })}>{settings.resourceProfile === 'minimal' ? 'Minimal' : 'Full'}</button>
         {screen === 'editor' && <button className={`copilot-status${copilotActive ? ' active' : ''}`} type="button"
-          data-testid="copilot-status"
+          data-testid="copilot-status" aria-pressed={copilotActive}
+          aria-label={settings.copilotProvider === 'custom' ? 'Custom AI inline completions' : 'GitHub Copilot inline completions'}
+          disabled={!copilotActive && !availableCommand('enable-copilot')}
           title={copilotActive ? 'AI inline completions are on — click to turn off'
             : `Turn on AI inline completions (${settings.copilotProvider === 'custom' ? 'your API key' : 'GitHub Copilot'})`}
           onClick={() => copilotActive ? void disableCopilot() : void enableCopilot(settings.copilotProvider)}>
