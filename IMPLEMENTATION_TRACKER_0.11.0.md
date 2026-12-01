@@ -92,6 +92,16 @@ Environment: **UTM.app present** but no configured Windows VM / `utmctl` on PATH
 - [x] Nothing claimed "works" from compilation alone: the C++ swap and all account/platform features are marked unverified.
 - [ ] **Windows x64**: pending the `windows-updater-verification.yml` CI run (needs branch push authorization) — compiles the updater + runs the 33 Windows-only tests + full regression.
 
+### Windows CI — PASSED
+Run [46613843899](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46613843899) on `windows-2025`, head `6d84f2a`: **conclusion `success`**. The updater C++ (incl. `performSwap`) **compiled** and the ZIP-security + pipeline + full Windows regression (the 33 macOS-skipped tests) passed. The staged-swap path is now compile-verified on native Windows; a real locked-file/interrupted-swap/disk-full integration test on the runner remains the final step before a zip-bearing release.
+
+### Local 0.11.0 macOS candidate — isolated verification (DONE)
+Ad-hoc DMG `Ion IDE mac/Ion-IDE-0.11.0-mac-arm64.dmg`: SHA-256 `36b674c98d0865b6d285f251941f8b094421cf8d01be7cde5d57e5a3153d3b3a`; mounts cleanly; **Info.plist version 0.11.0**, bundle id `dev.ionide.desktop`, **arch arm64**, **ad-hoc signed** (unnotarized — Gatekeeper warns once). Both 0.10.0 and 0.11.0 DMGs preserved; public feed/release untouched.
+- **Packaged app launches standalone** with a disposable `--user-data-dir`: runs without crash, populates only the isolated profile.
+- **Driven verification (Playwright, 14/14):** startup (~430 ms), isolated userData (asserted ≠ production), open folder + Explorer, open file + editor content, **edit → save → re-read from disk** (no data loss), Terminal/Console opens, **Project Lens analyze**, **LeetCode pane + sign-in CTA** (no account used), **AI settings** (provider selector + custom section render; Test button loads async — logic covered by `copilot-custom` units), 0 renderer console errors, clean shutdown.
+- **Data preservation (independent):** production `~/Library/Application Support/Ion IDE` **unchanged** (225 entries, identical listing/mtimes before & after); `/Applications/Ion IDE.app` **mtime unchanged**. No real workspace/settings/credential/session data touched.
+- Note: the packaged `.app` can't be Playwright-instrumented (security fuses block CDP), so feature driving used the identical unpackaged `dist`; the packaged app was verified to launch separately.
+
 ### Account-dependent verification — ONE session for the user
 Run these together once (needs real credentials; I cannot do them):
 1. **GitHub Copilot** — Settings → AI provider = GitHub Copilot; command palette → Enable Copilot (downloads ~120 MB runtime, macOS arm64 / win x64 only); Sign in (device code shows, auto-completes on authorize); type and confirm inline suggestions; Sign out.
