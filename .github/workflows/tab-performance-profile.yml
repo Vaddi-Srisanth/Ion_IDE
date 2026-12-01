@@ -1,0 +1,106 @@
+name: Ion tab performance profile
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/tab-performance-profile.yml'
+      - 'scripts/build-tab-stage-probe.mjs'
+      - 'scripts/profile-tab-latency.mjs'
+      - 'scripts/profile-tab-memory.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ion-0.11.0-dev'
+    name: Profile on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    env:
+      ION_SHOW_TEST_WINDOWS: '1'
+      ION_PROFILE_RELEASED: 5ffba4dbda2dcd97bd657de1ae58539f0ff5e18a
+      ION_PROFILE_AUDITED: aa32d034ab82042c11650c127c86c04fb083185f
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: profiling
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.ION_PROFILE_RELEASED }}
+          path: released
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.ION_PROFILE_AUDITED }}
+          path: audited
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.22.2
+          cache: npm
+          cache-dependency-path: |
+            profiling/package-lock.json
+            released/package-lock.json
+            audited/package-lock.json
+      - name: Verify revisions and prepare the report directory
+        run: |
+          test "$(git -C released rev-parse HEAD)" = "$ION_PROFILE_RELEASED"
+          test "$(git -C audited rev-parse HEAD)" = "$ION_PROFILE_AUDITED"
+          mkdir -p profiling/performance-results/tab-profile
+          node -e 'const host = process.platform === "darwin" ? "arm64" : process.platform === "win32" ? "x64" : "unsupported"; require("node:assert/strict").equal(process.arch,host); process.stdout.write(JSON.stringify({ baseline: process.env.ION_PROFILE_RELEASED, candidate: process.env.ION_PROFILE_AUDITED, platform: process.platform, arch: process.arch, node: process.version }, null, 2))' > profiling/performance-results/tab-profile/revisions.json
+          cmp <(node -p "require('./released/package-lock.json').packages['node_modules/electron'].version") <(node -p "require('./audited/package-lock.json').packages['node_modules/electron'].version")
+          cmp <(node -p "require('./audited/package-lock.json').packages['node_modules/electron'].version") <(node -p "require('./profiling/package-lock.json').packages['node_modules/electron'].version")
+      - name: Build the public tag's source with its locked dependencies
+        working-directory: released
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+          npm run build
+      - name: Build the audited source with its locked dependencies
+        working-directory: audited
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+          npm run build
+      - name: Prepare the diagnostic harness
+        id: harness
+        working-directory: profiling
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Measure exact-build tab switching and Chromium layout and paint
+        working-directory: profiling
+        run: node scripts/profile-tab-latency.mjs --baseline ../released/dist --target ../audited/dist --trials 4 --switches 8 --traced-switches 2 --out performance-results/tab-profile/latency-exact.json
+      - name: Measure exact-build ten-tab memory and close-reopen recovery
+        if: ${{ !cancelled() && steps.harness.outcome == 'success' }}
+        working-directory: profiling
+        run: node scripts/profile-tab-memory.mjs --baseline ../released/dist --target ../audited/dist --trials 2 --cycles 3 --native-dump --out performance-results/tab-profile/memory-exact.json
+      - name: Build separate marked renderers for internal stage attribution
+        if: ${{ !cancelled() && steps.harness.outcome == 'success' }}
+        id: marked
+        working-directory: profiling
+        run: |
+          node scripts/build-tab-stage-probe.mjs --source ../released --dist ../released/dist --out ../released-tab-probe
+          node scripts/build-tab-stage-probe.mjs --source ../audited --dist ../audited/dist --out ../audited-tab-probe
+      - name: Measure React, editor groups, and Monaco stages in the marked builds
+        if: ${{ !cancelled() && steps.marked.outcome == 'success' }}
+        working-directory: profiling
+        run: node scripts/profile-tab-latency.mjs --baseline ../released-tab-probe --target ../audited-tab-probe --trials 2 --switches 6 --traced-switches 2 --expect-stage-marks --out performance-results/tab-profile/latency-stages.json
+      - name: Upload fixture measurements
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ion-tab-profile-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: profiling/performance-results/tab-profile/*.json
+          if-no-files-found: error
+          retention-days: 14
