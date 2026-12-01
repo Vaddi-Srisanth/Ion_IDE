@@ -92,6 +92,16 @@ Environment: **UTM.app present** but no configured Windows VM / `utmctl` on PATH
 - [ ] Ask the user only for genuine account auth.
 - [ ] Never claim "works" from compilation alone.
 
+## Stage 3 — remaining improvements (this session)
+- [x] **Multi-file AI context isolation** — workspace boundary now enforced in **main** (`copilot-complete`): only files that resolve inside an open workspace root are sent (≤5), then bounded + secret-excluded in the provider. Consent dialog updated to disclose multi-file sending. Off by default.
+- [x] **LeetCode auth isolation / navigation / logout** — sign-in window confined to LeetCode + its login identity providers (HTTPS allowlist); popups to other hosts, embedded webviews and downloads blocked; dedicated persistent partition (cookie jar owned by Electron, never read out). **Logout clears the entire partition** (cookies, cache, storage, service workers), not just the cookie.
+- [x] **Language-server shutdown fix preserved** — no `language-tools`/`lsp` files changed since 0.10.0 (verified by diff).
+- [~] **Decomposition** — LeetCode IPC extracted (`leetcode-ipc.ts`). Copilot IPC left inline: it is tightly entangled with session/window/dialog/profile state; extracting it now would be a risky rewrite rather than a focused boundary. Deferred by design.
+- [~] **Accessibility (new surfaces)** — LeetCode pane, AI settings, device-code dialog and Lens overview use semantic buttons, `aria-label`s, `role="img"`/`role="status"`, difficulty conveyed by **text + color** (not color alone), the global focus ring and the `prefers-reduced-motion` guard; device code is announced (`aria-live` + spaced `aria-label`). A full WCAG sweep of the legacy shell remains.
+- [ ] **Project Lens polish** — overview/structure landed in Stage-0; no further polish this session.
+
+**BLOCKED — LeetCode integration permission (genuine, not resolvable by me):** LeetCode has no official/public API and its ToS governs automated access. **Documenting the terms is not the same as establishing permission.** Confirming this integration is permitted is the user's / LeetCode's determination — I cannot establish it autonomously. Treat the LeetCode client as not cleared for release until that is resolved.
+
 ## 7. Final delivery (gated on authorization)
 - [ ] Both installers from one verified commit; preserve installs/settings/workspaces/data; no replace/push/publish without authorization.
 

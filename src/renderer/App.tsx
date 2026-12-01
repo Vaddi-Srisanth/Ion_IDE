@@ -2047,9 +2047,9 @@ export function App() {
       </footer>
 
       {dialog?.kind === 'copilot-code' && <Modal title="Sign in to GitHub Copilot" onClose={() => setDialog(null)}>
-        <div className="device-code-dialog">
+        <div className="device-code-dialog" aria-live="polite">
           <p>Enter this one-time code at <b>github.com/login/device</b> (opened in your browser):</p>
-          <div className="device-code" data-testid="copilot-device-code">{dialog.code}</div>
+          <div className="device-code" data-testid="copilot-device-code" aria-label={`One-time code: ${dialog.code.split('').join(' ')}`}>{dialog.code}</div>
           <p className="device-code-hint">Ion finishes sign-in automatically once you authorize — keep this open. You can close it to cancel.</p>
         </div>
       </Modal>}

@@ -1402,7 +1402,7 @@ function registerIpc(): void {
       const approval = await dialog.showMessageBox(target, {
         type: 'warning', buttons: ['Cancel', 'Enable custom completions'], defaultId: 0, cancelId: 0,
         message: 'Enable custom AI completions for this workspace?',
-        detail: `While enabled, the active editor file's contents around your cursor are sent to your configured provider (${settings.endpoint}, model ${settings.model}) to generate inline suggestions. Your API key stays encrypted in Ion and never leaves this computer except as the authorization header to that provider. You can disable it at any time.\n\nWorkspace: ${roots.join('\n')}`,
+        detail: `While enabled, the active editor file's contents around your cursor are sent to your configured provider (${settings.endpoint}, model ${settings.model}) to generate inline suggestions. If you turn on multi-file context in Settings, a few nearby open files from this workspace are also sent (files that look like secrets are excluded). Your API key stays encrypted in Ion and never leaves this computer except as the authorization header to that provider. You can disable it at any time.\n\nWorkspace: ${roots.join('\n')}`,
       })
       if (approval.response !== 1 || target !== window || scope !== files) throw new Error('Custom AI completions were not enabled.')
       const controller = new AbortController()
@@ -1486,8 +1486,23 @@ function registerIpc(): void {
       if (current !== copilotSession || target !== window) throw new Error('The completion session ended.')
       const position = at as import('./copilot/client').CopilotPosition
       if (current.kind === 'custom') {
+        // Multi-file context isolation: enforce the workspace boundary in main —
+        // only files that resolve inside an open workspace root may be sent. The
+        // custom provider then bounds + secret-excludes them.
+        let safeContext: unknown[] | undefined
+        if (Array.isArray(context)) {
+          safeContext = []
+          for (const item of context as unknown[]) {
+            const entry = item as { uri?: unknown }
+            if (!entry || typeof entry.uri !== 'string') continue
+            let contextPath: string
+            try { contextPath = fileURLToPath(new URL(entry.uri)) } catch { continue }
+            if (files.rootFor(contextPath)) safeContext.push(item)
+            if (safeContext.length >= 5) break
+          }
+        }
         const { requestCustomCompletion } = await import('./copilot/custom')
-        return await requestCustomCompletion(await providerVault(), document, position, requestController.signal, undefined, context)
+        return await requestCustomCompletion(await providerVault(), document, position, requestController.signal, undefined, safeContext)
       }
       return await current.client.complete(document, position, triggerKind as 1 | 2, requestController.signal)
     } finally { pendingCopilotRequests.delete(requestId) }

@@ -5,6 +5,14 @@ const ORIGIN = 'https://leetcode.com'
 const LOGIN_URL = ORIGIN + '/accounts/login/'
 const PARTITION = 'persist:ion-leetcode'
 const responseLimit = 2 * 1024 * 1024
+// LeetCode plus the identity providers its login page federates to. The sign-in
+// window may navigate only to these HTTPS hosts; everything else is blocked.
+const authHosts = new Set(['leetcode.com', 'www.leetcode.com', 'accounts.google.com',
+  'github.com', 'www.github.com', 'appleid.apple.com', 'www.linkedin.com', 'www.facebook.com'])
+function authHost(url: string): boolean {
+  try { const parsed = new URL(url); return parsed.protocol === 'https:' && authHosts.has(parsed.hostname) }
+  catch { return false }
+}
 
 /**
  * Owns the user's own LeetCode sign-in through a dedicated, isolated, persistent
@@ -54,6 +62,21 @@ export class LeetCodeSession {
       webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false },
     })
     this.signInWindow = win
+    // Navigation isolation: confine the window to LeetCode + its login identity
+    // providers; block other navigation, popups to other hosts, embedded webviews
+    // and downloads. Nothing can be driven outside the sign-in flow.
+    win.webContents.setWindowOpenHandler(({ url }) => authHost(url)
+      ? { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true,
+          webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false } } }
+      : { action: 'deny' })
+    const guardNavigation = (event: { preventDefault(): void }, url: string) => { if (!authHost(url)) event.preventDefault() }
+    win.webContents.on('will-navigate', guardNavigation)
+    win.webContents.on('will-redirect', guardNavigation)
+    win.webContents.on('will-attach-webview', event => event.preventDefault())
+    const blockDownload = (event: { preventDefault(): void }) => event.preventDefault()
+    const partition = electronSession.fromPartition(PARTITION)
+    partition.on('will-download', blockDownload)
+    win.once('closed', () => partition.removeListener('will-download', blockDownload))
     const done = new Promise<boolean>((resolve) => {
       let settled = false
       const finish = (value: boolean) => { if (settled) return; settled = true; resolve(value) }
@@ -72,7 +95,11 @@ export class LeetCodeSession {
   }
 
   async signOut(): Promise<LeetCodeStatus> {
-    try { await this.partition().clearStorageData({ storages: ['cookies'] }) } catch { /* best effort */ }
+    // Complete logout: clear the whole isolated partition (cookies, cache, storage,
+    // IndexedDB, service workers), not only the session cookie.
+    const partition = this.partition()
+    try { await partition.clearStorageData() } catch { /* best effort */ }
+    try { await partition.clearCache() } catch { /* best effort */ }
     return { signedIn: false }
   }
 
