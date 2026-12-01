@@ -16,13 +16,14 @@ const { values: options } = parseArgs({ options: {
   baseline: { type: 'string' }, target: { type: 'string', default: 'dist' },
   trials: { type: 'string', default: '4' }, switches: { type: 'string', default: '8' },
   'traced-switches': { type: 'string', default: '4' },
-  'expect-stage-marks': { type: 'boolean' }, help: { type: 'boolean' },
+  'expect-stage-marks': { type: 'boolean' }, 'compare-tab-transitions': { type: 'boolean' }, help: { type: 'boolean' },
   out: { type: 'string', default: 'performance-results/tab-latency.json' },
 } })
 if (options.help) {
-  console.log('node scripts/profile-tab-latency.mjs --baseline <dist> [--target dist] [--trials 4] [--switches 8] [--traced-switches 4] [--expect-stage-marks] [--out <report.json>]')
+  console.log('node scripts/profile-tab-latency.mjs --baseline <dist> [--target dist] [--trials 4] [--switches 8] [--traced-switches 4] [--expect-stage-marks | --compare-tab-transitions] [--out <report.json>]')
   process.exit(0)
 }
+assert.ok(!options['expect-stage-marks'] || !options['compare-tab-transitions'], 'Use the transition control only with exact builds.')
 assert.ok(options.baseline, 'Pass the exact v0.10.0 unpacked production build with --baseline.')
 assert.ok(['darwin', 'win32'].includes(process.platform), 'Use a native macOS or Windows desktop.')
 function boundedInteger(option, min, max) {
@@ -67,6 +68,9 @@ const report = {
     cdpWall: 'CDP mouse move, press and release followed by the same Monaco DOM text check. Coordinates come from the target button before timing.',
     renderer: 'Trusted click capture, synchronous event propagation, Monaco callbacks, active tab and text DOM observations, and two renderer animation callbacks.',
     trace: 'Separate direct-input switches. Chromium renderer main-thread timeline events between click capture and the second animation callback. Frame callbacks and paint work do not measure physical presentation.',
+    ...(options['compare-tab-transitions'] && {
+      traceNoTabTransitions: 'Matched direct-input Chromium trace with only tab-strip button transitions disabled. Trace order alternates by pair.',
+    }),
   },
   builds: { baseline: await fingerprint(builds.baseline), target: await fingerprint(builds.target) },
   samples: [],
@@ -333,6 +337,36 @@ async function traced(page, cdp, tabs, sequence) {
   return rows.map(row => ({ ...row, timeline: traceSwitch(events, row.id) }))
 }
 
+async function settleTraceViewport(page) {
+  await page.evaluate(async () => {
+    const transitions = Array.from(document.querySelectorAll('.tab-strip button'))
+      .flatMap(element => element.getAnimations()).filter(animation => animation instanceof CSSTransition)
+    await Promise.allSettled(transitions.map(animation => animation.finished))
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  })
+}
+
+async function traceWithTabTransitionsDisabled(page, cdp, tabs, sequence) {
+  const properties = () => page.locator('.tab-strip button').evaluateAll(buttons =>
+    buttons.map(button => getComputedStyle(button).transitionProperty))
+  const original = await properties()
+  assert.ok(original.length > 0, 'The tab-strip transition control found no buttons.')
+  const style = await page.addStyleTag({ content: '.tab-strip button { transition: none !important; }' })
+  try {
+    const disabled = await properties()
+    assert.deepEqual(disabled, original.map(() => 'none'), 'The disposable stylesheet did not disable tab-strip transitions.')
+    await settleTraceViewport(page)
+    return await traced(page, cdp, tabs, sequence + '-no-tab-transitions')
+  } finally {
+    try {
+      await style.evaluate(element => element.remove())
+      assert.deepEqual(await properties(), original, 'Normal tab-strip transitions were not restored.')
+    } finally {
+      await style.dispose()
+    }
+  }
+}
+
 await withScratch('tab-profiler', async scratch => {
   const project = await developmentFixture(join(scratch, 'Fixture Workspace'), { medium: true })
   const text = path => 'Ion fixture ' + basename(path)
@@ -371,7 +405,19 @@ await withScratch('tab-profiler', async scratch => {
         try {
           const modes = trial % 2 ? ['cdp', 'playwright'] : ['playwright', 'cdp']
           for (const mode of modes) result[mode] = await measure(page, cdp, tabs, switches, mode, 'measure', sequence)
-          result.trace = await traced(page, cdp, tabs, sequence)
+          if (options['compare-tab-transitions']) {
+            const order = trial % 2 ? ['traceNoTabTransitions', 'trace'] : ['trace', 'traceNoTabTransitions']
+            for (const treatment of order) {
+              if (treatment === 'traceNoTabTransitions') {
+                result[treatment] = await traceWithTabTransitionsDisabled(page, cdp, tabs, sequence)
+              } else {
+                await settleTraceViewport(page)
+                result[treatment] = await traced(page, cdp, tabs, sequence)
+              }
+            }
+          } else {
+            result.trace = await traced(page, cdp, tabs, sequence)
+          }
           assert.equal(session.requests.length, 0, 'The disposable tab workload attempted a remote request.')
           assert.equal(session.errors.length, 0, 'The disposable renderer reported a page error.')
         } finally {

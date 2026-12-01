@@ -51,6 +51,7 @@ const probeSource = fileURLToPath(new URL('./benchmark-resources-probe.c', impor
 const memoryCounters = windows ? ['workingSetMiB', 'privateMiB'] : ['rssMiB', 'footprintMiB']
 const nativeDumpCategory = 'disabled-by-default-memory-infra'
 const workloads = ['natural', 'activeGc', ...(options['native-dump'] ? ['nativeDump'] : [])]
+const contentViewport = { width: 960, height: 640 }
 const allocatorPrefixes = {
   malloc: 'malloc', partitionAlloc: 'partition_alloc', v8: 'v8', blinkGc: 'blink_gc', compositor: 'cc',
   discardable: 'discardable', gpu: 'gpu', gpuSharedImages: 'gpu/shared_images', gpuShaderCache: 'gpu/shader_cache',
@@ -75,6 +76,9 @@ async function prepare(path) {
 
 const targets = { baseline: await prepare(options.baseline), candidate: await prepare(options.target) }
 assert.notEqual(targets.baseline.build.path, targets.candidate.build.path, 'Provide two separate production builds.')
+if (windows) {
+  process.env.ION_WINDOWS_PROCESS_TEST_HELPER ??= join(dirname(targets.candidate.build.args[0]), '../native/ion-pty.exe')
+}
 const report = {
   schemaVersion: 1,
   createdAt: new Date().toISOString(),
@@ -82,7 +86,7 @@ const report = {
   host: { platform: process.platform, arch: process.arch, osRelease: release(), cpu: cpus()[0]?.model,
     memoryMiB: totalmem() / mib, node: process.version, visibleWindows: desktopWindowsVisible() },
   protocol: {
-    trials, cycles, settleMs, idleMs, memoryCounters,
+    trials, cycles, settleMs, idleMs, memoryCounters, contentViewport,
     fixture: 'Fresh Minimal profile on each run. Open the C fixture and nine 650-line text fixtures, with a 1,000-file Git workspace and all optional panels closed. Close tabs and reopen the same ten files.',
     order: 'Alternate the first build in each pair. The natural and diagnostic-GC workloads use separate profiles.',
     native: windows ? 'Owned process tree working set and private commit, as reported by Get-Process.'
@@ -300,6 +304,14 @@ async function trial(scratch, project, target, label, trialNumber, workload, pro
       node: process.versions.node }))
     report.runtime ??= runtime
     assert.deepEqual(runtime, report.runtime, 'Workloads must use the same Electron runtime.')
+    // The host can clamp default native window bounds differently even when
+    // both builds start on the same display. Match actual CSS viewport size.
+    await app.evaluate(({ BrowserWindow }, { width, height }) => {
+      const workbench = BrowserWindow.getAllWindows().find(window => window.webContents.getURL() === 'app://workbench/index.html')
+      if (!workbench) throw new Error('The disposable workbench window was unavailable for geometry setup.')
+      workbench.setContentSize(width, height)
+    }, contentViewport)
+    await (await page.waitForFunction(({ width, height }) => innerWidth === width && innerHeight === height, contentViewport)).dispose()
     await page.context().setOffline(true)
     await stubDialogs(app, { folder: project.directory })
     cdp = await page.context().newCDPSession(page)

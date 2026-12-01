@@ -78,9 +78,10 @@ jobs:
         run: |
           npm ci
           node node_modules/electron/install.js
+          node -e 'if(process.platform==="win32"){const fs=require("node:fs"); fs.appendFileSync(process.env.GITHUB_ENV,"ION_WINDOWS_PROCESS_TEST_HELPER="+fs.realpathSync("../audited/dist/native/ion-pty.exe")+"\n")}'
       - name: Measure exact-build tab switching and Chromium layout and paint
         working-directory: profiling
-        run: node scripts/profile-tab-latency.mjs --baseline ../released/dist --target ../audited/dist --trials 4 --switches 8 --traced-switches 2 --out performance-results/tab-profile/latency-exact.json
+        run: node scripts/profile-tab-latency.mjs --baseline ../released/dist --target ../audited/dist --trials 4 --switches 8 --traced-switches 2 --compare-tab-transitions --out performance-results/tab-profile/latency-exact.json
       - name: Measure exact-build ten-tab memory and close-reopen recovery
         if: ${{ !cancelled() && steps.harness.outcome == 'success' }}
         working-directory: profiling

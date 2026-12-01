@@ -57,6 +57,7 @@ const probe = {
     const match = /\/src\/renderer\/([^/]+)$/.exec(id.replaceAll('\\', '/'))
     const edits = match && patches.get(match[1])
     if (!edits) return
+    code = code.replaceAll('\r\n', '\n')
     for (const [anchor, replacement] of edits) {
       const index = code.indexOf(anchor)
       assert.ok(index >= 0 && code.lastIndexOf(anchor) === index, `Tab stage anchor changed in ${match[1]}: ${anchor}`)
