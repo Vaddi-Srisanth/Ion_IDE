@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createWriteStream } from 'node:fs'
 import { access, copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -10,6 +11,29 @@ import { signWindowsBinary, windowsSigningOptions } from './windows/signing.mjs'
 
 const run = promisify(execFile)
 const require = createRequire(import.meta.url)
+const { ZipFile } = require('yazl')
+
+/** Zip the (signed) App payload into the staged in-place update archive, files at the archive root. */
+async function zipDirectory(sourceDir, zipPath) {
+  const zip = new ZipFile()
+  const walk = async (dir, prefix) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+      if (entry.isDirectory()) await walk(full, rel)
+      else if (entry.isFile()) zip.addFile(full, rel)
+    }
+  }
+  await walk(sourceDir, '')
+  await new Promise((resolveZip, rejectZip) => {
+    const out = createWriteStream(zipPath)
+    out.on('error', rejectZip)
+    out.on('close', resolveZip)
+    zip.on('error', rejectZip)
+    zip.outputStream.pipe(out)
+    zip.end()
+  })
+}
 const { name, productName, version, main, devDependencies } = JSON.parse(await readFile('package.json', 'utf8'))
 const signing = windowsSigningOptions()
 const author = signing?.publisher ?? 'Vaddi Srisanth'
@@ -139,6 +163,10 @@ try {
   await mkdir(release, { recursive: true })
   await copyFile(installer, join(release, filename))
   console.log(join(release, filename))
+  console.log('Creating the staged in-place update archive…')
+  const zipName = `Ion-IDE-${version}-windows-x64.zip`
+  await zipDirectory(payload, join(release, zipName))
+  console.log(join(release, zipName))
 } catch (error) {
   if (error?.stdout) console.error(error.stdout.trim())
   if (error?.stderr) console.error(error.stderr.trim())

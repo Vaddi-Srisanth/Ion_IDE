@@ -49,7 +49,14 @@ Environment: **UTM.app present** but no configured Windows VM / `utmctl` on PATH
 **Decision:** pursue **B** — directly removes the reinstall behavior and speeds apply, reuses the proven hardened helper + packaging, and is **CI-verifiable on `windows-2025`**. Keep `setup.exe` as fallback for releases without a zip asset. True delta (C/D) deferred until B is proven. **Do not migrate the packaging stack.**
 
 - [x] Investigated options; compared; chose B.
-- [ ] Implement B (zip asset in `package-win.mjs`; `updates.ts` prefers zip; helper extract+swap) — **verify on `windows-2025` CI before use**. Keep 0.10.0 mechanism until proven.
+- [x] **Implemented B** (code complete):
+  - `src/main/update-zip.ts` — safe extraction: path-traversal/zip-slip rejection, symlink/special-entry rejection, absolute/backslash/drive rejection, per-entry + total size + entry-count bounds, resolved-path containment. **Unit-tested** (`test/update-zip.test.ts`, 5).
+  - `updates.ts` — prefers `windows-x64.zip`, **falls back to `windows-x64-setup.exe`** (first install + older releases + safety). Digest+size verified before download; re-verified before extraction (`verifyUpdateBytes`).
+  - `update-install.ts` — Windows ZIP branch: verify bytes → extract+validate in Node → confirm `Ion IDE.exe` present/bounded → hand helper a **pre-validated staged dir** (`--staged … --protocol 2`); staged dir cleaned on failure/non-handoff. `.exe` asset → unchanged setup.exe path.
+  - `update-helper-win.cpp` — **isolated** `parseSwap` + `performSwap` (protocol 2): wait for exit, re-verify install unchanged, release pinning handles, move current App aside (bounded retries for sharing violations), move staged App in, verify PE version, **non-atomic swap with rollback**, refresh only `DisplayVersion`, preserve Uninstall.exe/shortcuts/registry/user data, relaunch. The proven `perform()` setup.exe path is untouched.
+  - `package-win.mjs` — emits `Ion-IDE-<ver>-windows-x64.zip` (the signed App payload) alongside setup.exe.
+- [x] CI prepared: `.github/workflows/windows-updater-verification.yml` (windows-2025) — compiles the updater (**primary C++ gate**) + runs the pipeline/security tests + full regression.
+- **BLOCKED on authorization:** running that CI requires pushing `ion-0.11.0-dev`. The C++ swap is **written but unverified** (cannot compile/run Win32 on macOS); keep setup.exe active until CI proves it. Remaining before use: real locked-file/interrupted-swap/disk-full integration test on the Windows runner.
 
 ## 5. Performance (vs 0.10.0 baseline commit `0576854`)
 **Measured now (reproducible — both built against the same `node_modules`):**

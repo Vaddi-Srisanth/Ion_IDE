@@ -39,6 +39,8 @@ struct Options {
   DWORD parent = 0;
   DWORD timeout = 120000;
   std::wstring installer, target, profile, digest, version;
+  std::wstring staged;   // protocol 2: pre-extracted, pre-validated App directory
+  bool swap = false;     // protocol 2: staged in-place directory swap instead of setup.exe
 };
 
 struct RegistryVersion {
@@ -88,6 +90,21 @@ bool restoreVersion(const RegistryVersion& previous) {
   if (written == ERROR_SUCCESS) return true;
   SetLastError(static_cast<DWORD>(written));
   return false;
+}
+
+// Best-effort DisplayVersion write for the staged-swap path (setup.exe writes its
+// own via NSIS). Only updates the existing per-user uninstall key; never creates
+// unrelated values.
+bool writeDisplayVersion(REGSAM view, const std::wstring& version) {
+  HKEY key = nullptr;
+  const LSTATUS opened = RegOpenKeyExW(HKEY_CURRENT_USER, uninstallKey, 0, KEY_SET_VALUE | view, &key);
+  if (opened == ERROR_FILE_NOT_FOUND) return true;
+  if (opened != ERROR_SUCCESS) return false;
+  const DWORD bytes = static_cast<DWORD>((version.size() + 1) * sizeof(wchar_t));
+  const LSTATUS written = RegSetValueExW(key, L"DisplayVersion", 0, REG_SZ,
+    reinterpret_cast<const BYTE*>(version.c_str()), bytes);
+  RegCloseKey(key);
+  return written == ERROR_SUCCESS;
 }
 
 unsigned long long backupBytes = 0;
@@ -176,6 +193,54 @@ bool parse(int argc, wchar_t** argv, Options& options) {
 void line(DWORD stream, const char* message) {
   DWORD written = 0;
   WriteFile(GetStdHandle(stream), message, static_cast<DWORD>(std::strlen(message)), &written, nullptr);
+}
+
+// Same three-component numeric rule as parse(); duplicated so parse() stays untouched.
+bool validVersion(const std::wstring& version) {
+  int components = 0;
+  size_t start = 0;
+  while (start < version.size()) {
+    const size_t end = version.find(L'.', start);
+    const auto component = version.substr(start, end - start);
+    if (component.empty() || component.size() > 5 || (component.size() > 1 && component[0] == L'0')) return false;
+    for (const wchar_t c : component) if (c < L'0' || c > L'9') return false;
+    if (std::wcstoul(component.c_str(), nullptr, 10) > 65535) return false;
+    components++;
+    if (end == std::wstring::npos) break;
+    start = end + 1;
+    if (start == version.size()) return false;
+  }
+  return components == 3;
+}
+
+// Protocol 2 (staged in-place swap) arguments. The ZIP was already downloaded,
+// integrity-checked, extracted and validated in the main process; the helper only
+// swaps the pre-validated staged App directory in. Separate from parse() so the
+// proven setup.exe path is never affected.
+bool parseSwap(int argc, wchar_t** argv, Options& options) {
+  if (argc != 13 && argc != 15) return false;
+  unsigned seen = 0;
+  std::wstring protocol;
+  for (int i = 1; i + 1 < argc; i += 2) {
+    const std::wstring flag(argv[i]);
+    unsigned bit = 0;
+    if (flag == L"--parent") { bit = 1; options.parent = number(argv[i + 1], 1, MAXDWORD); }
+    else if (flag == L"--target") { bit = 2; options.target = argv[i + 1]; }
+    else if (flag == L"--staged") { bit = 4; options.staged = argv[i + 1]; }
+    else if (flag == L"--version") { bit = 8; options.version = argv[i + 1]; }
+    else if (flag == L"--profile") { bit = 16; options.profile = argv[i + 1]; }
+    else if (flag == L"--protocol") { bit = 32; protocol = argv[i + 1]; }
+    else if (flag == L"--timeout-ms") { bit = 64; options.timeout = number(argv[i + 1], 10, 120000); }
+    else return false;
+    if (seen & bit) return false;
+    seen |= bit;
+  }
+  if ((seen & 63) != 63 || protocol != L"2" || !options.parent || !options.timeout
+    || !absolute(options.target) || !absolute(options.staged) || !absolute(options.profile)
+    || !validVersion(options.version)) return false;
+  options.installer = options.staged;  // result() writes its receipt beside the staged payload
+  options.swap = true;
+  return true;
 }
 
 bool plainDirectory(const std::wstring& path) {
@@ -549,13 +614,96 @@ int perform(const Options& options) {
   }
   return 0;
 }
+
+// Protocol 2 — staged in-place directory swap. The staged App directory was
+// produced by safe, unit-tested extraction + validation in the main process. This
+// is a multi-step, NON-ATOMIC swap (move current App aside, move staged App in,
+// verify) with rollback and bounded retries for transient sharing violations.
+// NOTE: compiled and runtime-verified only on native Windows CI; keep setup.exe as
+// the fallback until this path is proven there.
+int performSwap(const Options& options) {
+  Handle target(CreateFileW(options.target.c_str(), GENERIC_READ,
+    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+  if (!target.valid() || !regular(target.get(), maxBackup) || !installedTarget(options, target.get())) return 3;
+  if (!plainDirectory(options.profile) || !plainDirectory(options.staged)) return 2;
+  Handle parent(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, options.parent));
+  if (!parent.valid() || !parentMatches(parent.get(), target.get())) return 4;
+  const std::wstring app = parentPath(options.target);
+  const std::wstring root = parentPath(app);
+  const std::wstring stagedExe = options.staged + L"\\Ion IDE.exe";
+  // The staged payload must carry the expected new executable and version.
+  if (!versionMatches(stagedExe, options.version)) return 5;
+  const auto originalDigest = sha256(target.get());
+  if (originalDigest.empty()) return 3;
+  line(STD_OUTPUT_HANDLE, "READY\n");
+  if (WaitForSingleObject(parent.get(), options.timeout) != WAIT_OBJECT_0) {
+    result(options, false, "Ion did not exit. No application files were changed.");
+    return 6;
+  }
+  {
+    Handle current(CreateFileW(options.target.c_str(), FILE_READ_ATTRIBUTES,
+      FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    if (!current.valid() || !sameFile(target.get(), current.get()) || !installedTarget(options, current.get())) {
+      result(options, false, "The installed application changed while waiting. No application files were changed.");
+      return 3;
+    }
+  }
+  // Release handles that could pin the old image/directory across the swap.
+  target.reset();
+  parent.reset();
+  const std::wstring appOld = uniqueName(root, L".ion-app-old-");
+  if (appOld.empty()) { result(options, false, "Could not prepare the update swap."); return 9; }
+  // Move the current App aside. Retry briefly for transient sharing violations as
+  // the just-exited process releases its image.
+  bool movedAside = false;
+  for (int attempt = 0; attempt < 30 && !movedAside; ++attempt) {
+    if (MoveFileExW(app.c_str(), appOld.c_str(), MOVEFILE_WRITE_THROUGH)) movedAside = true; else Sleep(100);
+  }
+  if (!movedAside) {
+    rollbackFailure("move-aside", GetLastError());
+    result(options, false, "Could not move the current application aside. No files were changed.");
+    return 9;
+  }
+  bool movedIn = false;
+  for (int attempt = 0; attempt < 30 && !movedIn; ++attempt) {
+    if (MoveFileExW(options.staged.c_str(), app.c_str(), MOVEFILE_WRITE_THROUGH | MOVEFILE_COPY_ALLOWED)) movedIn = true; else Sleep(100);
+  }
+  const bool ok = movedIn && versionMatches(options.target, options.version);
+  if (!ok) {
+    if (movedIn) {
+      const std::wstring failed = uniqueName(root, L".ion-app-failed-");
+      if (!failed.empty()) MoveFileExW(app.c_str(), failed.c_str(), MOVEFILE_WRITE_THROUGH);
+    }
+    const bool restored = MoveFileExW(appOld.c_str(), app.c_str(), MOVEFILE_WRITE_THROUGH);
+    if (!restored) rollbackFailure("restore-app", GetLastError());
+    result(options, false, restored ? "Update failed. The previous application was restored."
+      : "Update failed. A copy of the previous application was preserved beside the installation.");
+    if (restored) restart(options);
+    return 8;
+  }
+  // Keep Uninstall.exe, shortcuts and user data untouched; only refresh DisplayVersion.
+  for (const REGSAM view : { KEY_WOW64_32KEY, KEY_WOW64_64KEY }) writeDisplayVersion(view, options.version);
+  removeTree(appOld);
+  result(options, true, "Ion was updated in place.");
+  if (!restart(options)) {
+    result(options, true, "Ion was updated. Open Ion to continue; automatic restart was unavailable.");
+    return 11;
+  }
+  return 0;
+}
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
   Options options;
-  if (!parse(argc, argv, options)) { line(STD_ERROR_HANDLE, "Invalid updater arguments.\n"); return 2; }
+  bool swap = false;
+  if (!parse(argc, argv, options)) {
+    Options swapOptions;
+    if (!parseSwap(argc, argv, swapOptions)) { line(STD_ERROR_HANDLE, "Invalid updater arguments.\n"); return 2; }
+    options = swapOptions;
+    swap = true;
+  }
   if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 2;
-  const int code = perform(options);
+  const int code = swap ? performSwap(options) : perform(options);
   if (code) {
     const char* message = code == 3 ? "Updates require the installed per-user Ion application.\n"
       : code == 4 ? "The running Ion process did not match the installation.\n"

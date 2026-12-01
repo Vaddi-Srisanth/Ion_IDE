@@ -1,0 +1,53 @@
+name: Windows staged-ZIP updater verification (no publication)
+on:
+  push:
+    branches: [ion-0.11.0-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-updater-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  updater-windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.22.2
+          cache: npm
+      - name: Record native Windows host
+        run: |
+          mkdir -p performance-results/windows-updater
+          git rev-parse HEAD > performance-results/windows-updater/revision.log
+          node -e 'if(process.platform!=="win32"||process.arch!=="x64")throw Error("Native Windows x64 required");console.log(JSON.stringify({node:process.version,platform:process.platform,arch:process.arch,release:require("os").release()}))' >> performance-results/windows-updater/revision.log
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - name: Typecheck
+        run: npm run typecheck 2>&1 | tee performance-results/windows-updater/typecheck.log
+      # Compiles src/main/update-helper-win.cpp including the new protocol-2 swap path.
+      # A compile failure here fails the job; this is the primary gate for the C++.
+      - name: Build production candidate (compiles the Windows updater)
+        run: npm run build 2>&1 | tee performance-results/windows-updater/build.log
+      - name: Confirm the updater binary was produced
+        run: |
+          test -f dist/native/ion-update.exe && echo "ion-update.exe built" | tee -a performance-results/windows-updater/build.log
+      # Node pipeline: safe ZIP extraction (path traversal / symlink / size), asset
+      # selection with setup.exe fallback, and install-time staging/validation.
+      - name: Updater pipeline unit and security tests
+        run: node scripts/test.mjs update-zip updates update-install 2>&1 | tee performance-results/windows-updater/updater-tests.log
+      - name: Full native Windows regression (no publication)
+        run: npm test 2>&1 | tee performance-results/windows-updater/unit.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: windows-updater-logs
+          path: performance-results/windows-updater
+          retention-days: 7
