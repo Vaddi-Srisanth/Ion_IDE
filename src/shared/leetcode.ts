@@ -58,6 +58,8 @@ export interface LeetCodeRunResult {
   runtimeError?: string
 }
 
+export type LeetCodeHelpKind = 'hint' | 'explain' | 'complexity' | 'debug'
+
 export interface LeetCodeFilters {
   difficulty?: LeetCodeDifficulty
   search?: string
@@ -75,4 +77,6 @@ export interface LeetCodeBridge {
   get(slug: string): Promise<LeetCodeProblem>
   run(slug: string, langSlug: string, code: string, input: string): Promise<LeetCodeRunResult>
   submit(slug: string, langSlug: string, code: string): Promise<LeetCodeRunResult>
+  /** AI hint/explanation/complexity/debugging via the user's configured provider. Requires a configured AI provider. */
+  aiHelp(kind: LeetCodeHelpKind, input: { title: string; statement: string; code: string; language: string }): Promise<string>
 }

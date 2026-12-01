@@ -1504,7 +1504,7 @@ function registerIpc(): void {
   handle('copilot-accepted', async (target, id) => {
     if (copilotSession?.target === target && copilotSession.kind === 'github' && typeof id === 'string') await copilotSession.client.accepted(id)
   })
-  registerLeetcodeIpc(handle)
+  registerLeetcodeIpc(handle, { vault: providerVault })
   handle('get-preferences', async () => {
     const result = await preferences.get()
     applyProfile(result.settings.resourceProfile)

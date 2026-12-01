@@ -63,6 +63,7 @@ const bridge: IonBridge = {
     get: slug => ipcRenderer.invoke('ion:leetcode-get', slug),
     run: (slug, langSlug, code, input) => ipcRenderer.invoke('ion:leetcode-run', slug, langSlug, code, input),
     submit: (slug, langSlug, code) => ipcRenderer.invoke('ion:leetcode-submit', slug, langSlug, code),
+    aiHelp: (kind, input) => ipcRenderer.invoke('ion:leetcode-ai-help', kind, input),
   },
   backup: {
     folders: () => ipcRenderer.invoke('ion:backup-folders'),

@@ -55,3 +55,10 @@
 .leetcode-trace, .leetcode-case pre, .leetcode-stdout pre { margin: 0; padding: 7px 9px; background: var(--surface-2); border-radius: 4px;
   color: var(--text); font: 11px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow: auto; }
 .leetcode-stdout summary { cursor: pointer; color: var(--muted); }
+.leetcode-ai { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.leetcode-ai-label { color: var(--muted); font: 10px var(--mono); letter-spacing: .04em; text-transform: uppercase; margin-right: 2px; }
+.leetcode-ai .button { min-height: 25px; padding: 0 9px; font-size: 11px; }
+.leetcode-ai-response { padding: 10px 12px; border: 1px solid var(--subtle-border); border-radius: 8px; background: var(--surface); }
+.leetcode-ai-head { display: flex; align-items: center; justify-content: space-between; }
+.leetcode-ai-head h5 { margin: 0; color: var(--accent); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.leetcode-ai-response p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

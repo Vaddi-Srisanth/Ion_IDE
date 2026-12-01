@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DOMPurify from 'dompurify'
 import { Icon } from '../icons'
-import { leetcodeLanguageSlugs, type LeetCodeBridge, type LeetCodeDifficulty, type LeetCodeProblem,
+import { leetcodeLanguageSlugs, type LeetCodeBridge, type LeetCodeDifficulty, type LeetCodeHelpKind, type LeetCodeProblem,
   type LeetCodeProblemSummary, type LeetCodeRunResult, type LeetCodeStatus } from '../../shared/leetcode'
 import './leetcode.css'
+
+const helpKinds: { kind: LeetCodeHelpKind; label: string }[] = [
+  { kind: 'hint', label: 'Hint' }, { kind: 'explain', label: 'Explain' },
+  { kind: 'complexity', label: 'Complexity' }, { kind: 'debug', label: 'Debug' },
+]
 
 interface Props {
   bridge: LeetCodeBridge
@@ -34,6 +39,8 @@ export function LeetCodePane({ bridge, onClose }: Props) {
   const [code, setCode] = useState('')
   const [input, setInput] = useState('')
   const [result, setResult] = useState<LeetCodeRunResult | null>(null)
+  const [help, setHelp] = useState<{ kind: LeetCodeHelpKind; text: string } | null>(null)
+  const [helping, setHelping] = useState<LeetCodeHelpKind | null>(null)
   const [busy, setBusy] = useState<'status' | 'list' | 'problem' | 'run' | 'submit' | 'auth' | null>('status')
   const [error, setError] = useState<string | null>(null)
   const mounted = useRef(true)
@@ -106,6 +113,15 @@ export function LeetCodePane({ bridge, onClose }: Props) {
     catch (reason) { fail(reason) } finally { if (mounted.current) setBusy(null) }
   }
 
+  async function askHelp(kind: LeetCodeHelpKind) {
+    if (!problem) return
+    setHelping(kind); setError(null)
+    try {
+      const text = await bridge.aiHelp(kind, { title: problem.title, statement: problem.contentHtml, code, language: leetcodeLanguageSlugs[language] })
+      if (mounted.current) setHelp({ kind, text })
+    } catch (reason) { fail(reason) } finally { if (mounted.current) setHelping(null) }
+  }
+
   const statement = useMemo(() => problem?.contentHtml ?? '', [problem])
 
   return <section className="leetcode" data-testid="leetcode" aria-label="LeetCode practice">
@@ -167,6 +183,16 @@ export function LeetCodePane({ bridge, onClose }: Props) {
         <textarea className="leetcode-code" spellCheck={false} value={code} onChange={event => setCode(event.target.value)} aria-label="Solution code"/>
         <label className="leetcode-input">Test input<textarea spellCheck={false} value={input} onChange={event => setInput(event.target.value)} aria-label="Run input"/></label>
       </div>
+      <div className="leetcode-ai">
+        <span className="leetcode-ai-label">AI help</span>
+        {helpKinds.map(({ kind, label }) => <button key={kind} type="button" className="button"
+          disabled={helping !== null} onClick={() => void askHelp(kind)}>{helping === kind ? '…' : label}</button>)}
+      </div>
+      {help && <div className="leetcode-ai-response" role="status">
+        <div className="leetcode-ai-head"><h5>{helpKinds.find(item => item.kind === help.kind)?.label ?? help.kind}</h5>
+          <button type="button" className="icon-button" aria-label="Dismiss AI help" onClick={() => setHelp(null)}><Icon name="x" size={12}/></button></div>
+        <p>{help.text}</p>
+      </div>}
       {result && <LeetCodeResult result={result}/>}
     </div>}
   </section>
