@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.0 — macOS Apple Silicon and Windows x64 (qualifying), 1 December 2026
+
+Code-first refinements over 0.10.0, focused on inline AI and update/privacy safety. Offline Learn and Practice, the reviewed Git/GitHub workflows, Test Explorer and the document viewers are retained. Independently qualified in draft PR #1; not yet published. [Qualification report](docs/releases/0.11.0-qualification.md)
+
+- **Provider-agnostic inline completions.** Choose GitHub Copilot (official language server, device flow; macOS Apple Silicon / Windows x64) or your own OpenAI-compatible provider with an encrypted key. Ghost-text suggestions, cancellable sign-in and completion, serialized document lifecycle, and canonical Windows path handling constructed in the main process. Device authorization accepts the server's saved-authorization response and verifies entitlement separately. Optional multi-file context is off by default, limited to saved files inside the active workspace, screened for recognizable credentials, enforced in main, and discarded on editor or settings changes.
+- **Fuller Project Lens overview.** An offline "what is this project?" summary — primary language, frameworks, dependencies, entry points and structure — retaining lazy load, bounded inspection, cancellation and accessible toggle state. No source/doc scanning, execution or upload.
+- **Static first-run setup.** The cinematic intro is replaced by a static onboarding that exercises keyboard focus, dismissal, replay and every workspace route.
+- **Update safety.** Keeps the released checksum-verified NSIS installer path. The proposed staged-ZIP updater was removed after audit — interruption between directory moves could leave the app path missing, and the staged payload lacked a handoff digest binding. Cached installer authorizations are now bound to the full asset identity (URL, filename, byte length, SHA-256), so a superseded download cannot be reused.
+- **Removed the unauthorized in-app LeetCode client.** Distribution permission for the unofficial authenticated integration was not established; its session window, endpoints and AI forwarding were removed from the production app. LeetCode remains available on its website; the offline Practice Lab covers local exercises. Prior development-profile files are left in place. [LeetCode terms](https://leetcode.com/terms/)
+- **Security and metadata.** Patched packaging dependencies `cross-spawn` (7.1.0) and `glob` (14.0.6); the runtime dependency audit is clean. Lockfile version fields updated to 0.11.0; scripts and pins intact.
+- **Performance.** Independent Apple M3 and hosted A/B against 0.10.0 show similar idle behavior (idle process-tree RSS within measurement noise — no blanket saving claim) and a roughly 10 MiB higher ten-tab RSS in some runs. A scoped CSS correction keeps button transitions off the editor tab-switch paint path while preserving Welcome/dialog transitions and reduced-motion. Copilot, provider, runtime and service code ship as on-demand chunks.
+- **Limits.** Live GitHub Copilot authorization and suggestions were verified in an isolated session; Copilot sign-out and custom-provider live key + suggestions need one user account session. Hard interruption after Windows Setup begins remains a manual recovery case. Distribution signing/notarization, manual assistive-technology review, and cold-cache/display-presentation timings remain separate gates. No blanket speed-up or leak-free claim is made.
+
 ## 0.10.0 — macOS Apple Silicon and Windows x64, 30 November 2026
 
 - Complete the accepted Phase 2 editor scope, including Test Explorer, then add the reviewed Git/GitHub workflows and offline Practice Arena with saved attempts, hints and recommendations.

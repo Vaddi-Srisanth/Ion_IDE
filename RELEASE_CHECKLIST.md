@@ -1,5 +1,22 @@
 # Release checklist
 
+## v0.11.0 qualification — 1 December 2026 (draft; pending approval)
+
+Audited head `0ad86da`. Qualified in [draft PR #1](https://github.com/Vaddi-Srisanth/Ion_IDE/pull/1); [qualification report](docs/releases/0.11.0-qualification.md).
+
+- [x] Audit corrections preserved: staged-ZIP updater removed (released NSIS path kept), unauthorized in-app LeetCode removed, offline Learn/Practice restored, Copilot device-flow/inline/canonical-path fixes, installer-cache identity bound to full asset identity, `cross-spawn`/`glob` patched.
+- [x] Typecheck and production build pass locally at `0ad86da`.
+- [x] macOS full unit regression at `0ad86da`: **679 tests, 646 passed, 0 failed, 33 skipped** (skips are native-Windows-only).
+- [x] Native Windows unit suite passed in CI; Windows installed-upgrade + rollback/interruption suite passed (drives the real public 0.10.0 app through Install and Restart). The auxiliary `Windows x64` / `windows-git-shutdown` jobs failed on a toolchain/Git-LFS preflight (runner provisioning, not code); re-run in progress.
+- [x] 0.10.0 → 0.11.0 in-place upgrade verified on both platforms (preserves settings, recents, workspaces, source, Learn/Practice history).
+- [x] Updater discovery: packaging emits `Ion-IDE-0.11.0-mac-arm64.dmg` and `Ion-IDE-0.11.0-windows-x64-setup.exe`, exactly matching the published 0.10.0 app's updater asset selection (same path proven for 0.9.9 → 0.10.0).
+- [x] Local ad-hoc macOS 0.11.0 candidate rebuilt from `0ad86da` for testing (unnotarized; Gatekeeper warns once).
+- [ ] **Account session (needs user):** Copilot sign-out journey; custom-provider live key + scoped suggestions. Live Copilot authorization + autocomplete already confirmed by the maintainer.
+- [ ] **Release build:** both installers from the same verified revision — Windows via the native CI package job; macOS signed + notarized with the maintainer's Developer ID + notary profile (credentials never handled by the agent).
+- [ ] **Publish (needs explicit approval):** merge PR #1 into `main`, tag `v0.11.0`, upload both installers + `SHA256SUMS`, confirm the 0.10.0 updater discovers and installs 0.11.0, update the README download badges to 0.11.0.
+
+Signing/notarization, manual assistive-technology review, SmartScreen/enterprise-policy behavior, and cold-cache/display-presentation timings remain separate gates.
+
 ## v0.10.0 qualification and publication — 30 November 2026
 
 - [x] Exact-tag desktop verification passed at `5ffba4dbda2dcd97bd657de1ae58539f0ff5e18a`. The macOS regression step stalled in attempt 1, and only the macOS job was retried. Attempt 2 passed. [Desktop verification 46431100886](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46431100886)
