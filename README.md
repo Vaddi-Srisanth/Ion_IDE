@@ -4,8 +4,6 @@
 
 *Write code. Understand your project. Ship faster.*
 
-> **0.11.0 is in development** (not yet released). It makes Ion lighter and Code-first, adds **Project Lens**, and makes inline AI **provider-agnostic** (GitHub Copilot *or* your own OpenAI-compatible key). An in-app **LeetCode** workspace is a **preview and is not cleared for release** (see note under Features). The download badges below are the current public release, **0.10.0**.
-
 <p align="center">
   <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/Ion-IDE-0.10.0-mac-arm64.dmg"><img alt="Download Ion 0.10.0 for macOS (Apple Silicon)" src="https://img.shields.io/badge/macOS%20(Apple%20Silicon)-Download%20v0.10.0-16736E?style=for-the-badge&amp;labelColor=262D37&amp;logo=github&amp;logoColor=white"></a>
   <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/Ion-IDE-0.10.0-windows-x64-setup.exe"><img alt="Download Ion 0.10.0 for Windows (x64 Preview)" src="https://img.shields.io/badge/Windows%20(x64%20Preview)-Download%20v0.10.0-315DAD?style=for-the-badge&amp;labelColor=262D37&amp;logo=github&amp;logoColor=white"></a>
@@ -22,11 +20,13 @@
   <a href="#contributing">Contributing</a>
 </p>
 
-Ion is a personal project by Vaddi Srisanth for students and developers who want to run their own code and understand their projects. The editor is the primary surface; **Project Lens** and (in 0.11.0) an in-app **LeetCode** workspace open beside it when you need them. Your source files, notes and progress are stored locally. Optional AI sends only the context you explicitly review and approve, and in 0.11.0 inline completions can use **GitHub Copilot or your own OpenAI-compatible provider**. The Electron workbench loads the editor and optional tools on demand. You can use the IDE without an account or API key. [Architecture](ARCHITECTURE.md)
+Ion is a personal project by Vaddi Srisanth for students and developers who want to run their own code and understand their projects. Project Lens, Learn, and Practice open beside the editor when you need them. Your files, notes, and progress are stored locally. You can use the IDE without an account or API key. [Architecture](ARCHITECTURE.md)
 
-| **Code** | **Project Lens** | **AI assist** | **LeetCode** *(0.11.0 preview)* |
+| **Code** | **Project Lens** | **Learn** | **Practice** |
 | --- | --- | --- | --- |
-| Edit, run, and step through code. | See what a project is about — stack, structure, entry points. | Inline completions from GitHub Copilot or your own API key. | Solve, run and submit problems inside Ion with your own account. |
+| Edit, run, and step through code. | Inspect the local stack, structure, and entry points. | Connect compiler messages to offline lessons. | Try local challenges and revisit saved attempts. |
+
+The development branch is qualifying **0.11.0** with static setup, a fuller Project Lens overview, and optional custom inline completions. The installers above are the published **0.10.0** release. [Qualification report](docs/releases/0.11.0-qualification.md)
 
 ## Download and install
 
@@ -141,9 +141,8 @@ The catalog covers C, C++, Java, Python, JavaScript, TypeScript, Go, Rust, Swift
 - **Make it yours.** Sixteen built-in palettes include two high-contrast options. Open **Preferences → Appearance → Browse Themes** or **Color Theme** in the command palette. Search, preview, favorite, and apply themes offline. Cancel restores the current selection. Automatic appearance, local JSON import/export, and Minimal and Full Mode remain available.
 - **Plan locally or online.** Write a plan offline or request a reviewable specification through an optional HTTPS OpenAI-compatible provider with your own key. Ion asks before sending the project description. The planner proposes milestones and test definitions for review. You write the code.
 - **Ask, learn, and edit with review.** Optional Tutor and Project Lens requests show the selected context, provider, model, and payload size before native send approval. AI Edit displays a line diff and applies only an exact reviewed excerpt to the unsaved buffer; it does not save, run, or edit outside that selection. No background AI or agent execution. Suggestions can be edited and selected into the existing roadmap as Not Started milestones. [Scope and verification](ION_AI_PROVIDER_INTEGRATION.md)
-- **Inline completions, your choice *(0.11.0)*.** Pick **GitHub Copilot** (official Language Server, opt-in, macOS Apple Silicon / Windows x64) or a **custom OpenAI-compatible provider** using your own encrypted key. Pick the provider in Preferences, test the connection, and enable it from the status bar. Optional, off-by-default **multi-file context** only sends files inside the open workspace and excludes files that look like secrets.
-
-> **LeetCode workspace — 0.11.0 preview, not cleared for release.** 0.11.0 includes an in-app LeetCode workspace (sign in with your own account; browse, solve, run, submit, with runtime/memory analytics and AI help). It talks to LeetCode's **unofficial** endpoints using your own authenticated session. Whether this use is permitted is governed by **LeetCode's Terms of Service** and has **not** been established — it ships disabled/preview until that question is resolved, and it never solves CAPTCHAs or bypasses premium gating.
+- **Inline completions *(0.11.0 candidate)*.** Optional GitHub Copilot uses the official Language Server on Apple Silicon macOS and Windows x64. A custom OpenAI-compatible provider uses a key stored by the desktop app. Ion asks before enabling a provider for a workspace. Extra file context is off by default and uses bounded saved excerpts from eligible open files in that workspace. [Qualification report](docs/releases/0.11.0-qualification.md)
+- **Practice on external sites.** LeetCode sign-in, run, and submission take place on its website. Ion’s Practice Lab runs local challenges offline. [LeetCode](https://leetcode.com/problemset/)
 - **Update when you choose.** Opt-in GitHub checks, streamed checksum-verified downloads, a single local installer cache, and **Install and Restart** at the existing app location. Unsaved-change protection and local profiles remain intact. Operating-system security approval can still be required.
 - **Remember Run approval optionally.** In a single-file Run confirmation, choose **Trust this folder for future single-file Runs** to avoid repeated prompts in your own workspace. Revoke it in Preferences → Run Console. Project builds, tests, notebooks and Git retain separate approval.
 

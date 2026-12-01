@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 import { promisify } from 'node:util'
 import { dirname, join } from 'node:path'
+import { isWithin } from '../files'
 
 const execFile = promisify(execFileCallback)
 const version = '1.575.0'
@@ -23,6 +24,7 @@ const packages = {
 
 export interface CopilotRuntimeOptions {
   directory: string
+  workspaceRoots?: readonly string[]
   platform?: NodeJS.Platform
   arch?: string
   fetch?: typeof globalThis.fetch
@@ -44,6 +46,11 @@ export async function installCopilotRuntime(options: CopilotRuntimeOptions): Pro
 
   await mkdir(dirname(options.directory), { recursive: true, mode: 0o700 })
   const parent = await realpath(dirname(options.directory))
+  const roots = await Promise.all((options.workspaceRoots ?? []).map(root => realpath(root)))
+  if (roots.some(root => isWithin(root, parent) || isWithin(parent, root))) {
+    throw new Error('GitHub Copilot requires runtime storage that does not overlap an open workspace.')
+  }
+  options.signal?.throwIfAborted()
   const target = join(parent, 'copilot-runtime-' + version)
   const existing = await runtimeExecutable(target, platform)
   if (existing) return { executable: existing, version }
@@ -69,6 +76,7 @@ export async function installCopilotRuntime(options: CopilotRuntimeOptions): Pro
     await pipeline(response.body, meter, createWriteStream(archive, { flags: 'wx', mode: 0o600 }))
     const actual = `sha512-${digest.digest('base64')}`
     if (actual !== selected.integrity) throw new Error('GitHub Copilot runtime integrity check failed.')
+    options.signal?.throwIfAborted()
 
     await (options.extract ?? ((file, destination) => extractPackage(file, destination, platform)))(archive, stage)
     const manifest = JSON.parse(await readFile(join(stage, 'package', 'package.json'), 'utf8')) as Record<string, unknown>
@@ -78,6 +86,7 @@ export async function installCopilotRuntime(options: CopilotRuntimeOptions): Pro
     const binary = join(stage, 'package', copilotExecutableName(platform))
     const binaryStat = await lstat(binary)
     if (!binaryStat.isFile() || binaryStat.isSymbolicLink()) throw new Error('GitHub Copilot runtime executable is invalid.')
+    options.signal?.throwIfAborted()
     await chmod(binary, 0o700)
     const finalDirectory = join(stage, 'package')
     if (await pathExists(target)) throw new Error('A GitHub Copilot runtime was installed concurrently. Reopen Copilot and retry.')

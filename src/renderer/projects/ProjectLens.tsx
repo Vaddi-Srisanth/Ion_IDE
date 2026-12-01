@@ -6,7 +6,7 @@ import { Icon } from '../icons'
 import './project-lens.css'
 
 /** Top-level folder breakdown by inspected-file count, derived from existing snapshot data. */
-function topLevelStructure(files: readonly ProjectLensFile[]): { name: string; files: number }[] {
+function topLevelStructure(files: readonly ProjectLensFile[]): { name: string; files: number; atRoot?: boolean }[] {
   const dirs = new Map<string, number>()
   let rootFiles = 0
   for (const file of files) {
@@ -14,10 +14,10 @@ function topLevelStructure(files: readonly ProjectLensFile[]): { name: string; f
     if (slash < 0) rootFiles++
     else { const top = file.reference.path.slice(0, slash); dirs.set(top, (dirs.get(top) ?? 0) + 1) }
   }
-  const out = [...dirs.entries()].map(([name, count]) => ({ name, files: count }))
+  const folders = [...dirs.entries()].map(([name, count]) => ({ name, files: count }))
     .sort((a, b) => b.files - a.files || a.name.localeCompare(b.name))
-  if (rootFiles) out.push({ name: '(root)', files: rootFiles })
-  return out.slice(0, 12)
+    .slice(0, rootFiles ? 11 : 12)
+  return rootFiles ? [...folders, { name: 'Project root', files: rootFiles, atRoot: true }] : folders
 }
 
 /** A plain-language, evidence-grounded one-liner for "what is this project?" */
@@ -126,10 +126,13 @@ export function ProjectLens({ root, bridge, onOpen, canExplain, onExplain }: Pro
         {entryPoint && <p className="project-lens-overview-entry"><span>Entry</span> {link(entryPoint.reference, entryPoint.path)}</p>}
         {overviewLangs.length > 0 && <>
           <div className="project-lens-bar" role="img"
-            aria-label={'Language mix by file count: ' + overviewLangs.map(item => `${item.label} ${pct(item.files)} percent`).join(', ')}>
+            aria-label={'Language mix by file count: ' + [
+              ...overviewLangs.map(item => `${item.label} ${pct(item.files)} percent`),
+              ...(otherLangFiles > 0 ? [`Other ${pct(otherLangFiles)} percent`] : []),
+            ].join(', ')}>
             {overviewLangs.map((item, index) => <span key={item.id} className={'seg seg-' + (index % 6)}
-              style={{ width: pct(item.files) + '%' }} title={`${item.label}: ${item.files}`}/>)}
-            {otherLangFiles > 0 && <span className="seg seg-other" style={{ width: pct(otherLangFiles) + '%' }} title={`Other: ${otherLangFiles}`}/>}
+              style={{ flexGrow: item.files }} title={`${item.label}: ${item.files}`}/>)}
+            {otherLangFiles > 0 && <span className="seg seg-other" style={{ flexGrow: otherLangFiles }} title={`Other: ${otherLangFiles}`}/>}
           </div>
           <ul className="project-lens-legend">
             {overviewLangs.map((item, index) => <li key={item.id}><span className={'dot dot-' + (index % 6)}/>{item.label} <em>{item.files}</em></li>)}
@@ -137,8 +140,10 @@ export function ProjectLens({ root, bridge, onOpen, canExplain, onExplain }: Pro
           </ul>
         </>}
         {structure.length > 0 && <div className="project-lens-structure">
-          <h5>Top-level structure</h5>
-          <ul>{structure.map(dir => <li key={dir.name}><span><Icon name={dir.name === '(root)' ? 'file' : 'folder'} size={12}/> {dir.name}</span><span>{dir.files}</span></li>)}</ul>
+          <h5>Top-level groups in returned files</h5>
+          <ul>{structure.map(dir => <li key={dir.atRoot ? 'root' : 'folder:' + dir.name}>
+            <span><Icon name={dir.atRoot ? 'file' : 'folder'} size={12}/> {dir.name}</span><span>{dir.files}</span>
+          </li>)}</ul>
         </div>}
       </section>
 

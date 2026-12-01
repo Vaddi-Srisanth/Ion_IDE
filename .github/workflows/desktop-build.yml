@@ -92,7 +92,7 @@ jobs:
     with:
       performance_only: ${{ inputs.suite == 'performance' }}
       follow_up_only: ${{ inputs.suite == 'follow-up' }}
-      retain_installers: ${{ github.ref_name != 'feature/ion-next-generation' }}
+      retain_installers: ${{ github.ref_name != 'feature/ion-next-generation' && github.ref_name != 'ion-0.11.0-dev' && github.head_ref != 'ion-0.11.0-dev' }}
   windows-git-verification:
     if: github.event_name != 'workflow_dispatch' || inputs.suite == 'git-checks'
     uses: ./.github/workflows/windows-git-supplement.yml

@@ -198,7 +198,6 @@ export interface IonBridge {
   learning: LearningBridge
   learningPacks: LearningPacksBridge
   practice: PracticeBridge
-  leetcode: import('./leetcode').LeetCodeBridge
   projects: ProjectsBridge
   projectLens: import('./project-lens').ProjectLensBridge
   explanations: import('./explanations').ExplanationBridge

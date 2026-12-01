@@ -63,15 +63,15 @@ type Dialog =
 
 async function loadPanel(mode: OptionalPanel) {
   switch (mode) {
+    case 'learn': return { mode, Component: (await import('./learning/LearningPane')).LearningPane };
     case 'projects': return { mode, Component: (await import('./projects/ProjectsPanel')).default };
-    case 'practice': return { mode, Component: (await import('./leetcode/LeetCodePane')).default };
-    default: return undefined;
+    case 'practice': return { mode, Component: (await import('./practice/PracticePane')).PracticePane };
   }
 }
 
-type LoadedPanel = NonNullable<Awaited<ReturnType<typeof loadPanel>>>;
+type LoadedPanel = Awaited<ReturnType<typeof loadPanel>>;
 type PanelContent = { key: string; module: LoadedPanel } | { key: string; error: string };
-const modeNames: Record<WorkspaceMode, string> = { free: 'Code', learn: 'Learn', projects: 'Project Lens', practice: 'LeetCode' };
+const modeNames: Record<WorkspaceMode, string> = { free: 'Code', learn: 'Learn', projects: 'Project Lens', practice: 'Practice Lab' };
 const bridge = window.ion;
 const Commands = lazy(async () => ({ default: (await import('./CommandPicker')).Commands }));
 const QuickOpen = lazy(async () => ({ default: (await import('./CommandPicker')).QuickOpen }));
@@ -165,15 +165,16 @@ export function App() {
     if (visibility === 'hidden') return;
     setPackLibrary(library);
   }, []);
-  const [, setPackLoadError] = useState<string>();
-  const [packAttempt] = useState(0);
+  const [packLoadError, setPackLoadError] = useState<string>();
+  const [packAttempt, setPackAttempt] = useState(0);
   const [runReport, setRunReport] = useState<RunReport | null>(null);
   const [selectedProblem, setSelectedProblem] = useState<number>();
-  const [, setLensSelection] = useState<{ diagnostic: LearningDiagnostic; request: number }>();
+  const [lensSelection, setLensSelection] = useState<{ diagnostic: LearningDiagnostic; request: number }>();
   const lensRequest = useRef(0);
-  const [, setPracticeExercise] = useState<string>();
+  const [practiceExercise, setPracticeExercise] = useState<string>();
   const practiceDraft = useRef(false);
   const projectDraft = useRef(false);
+  const markPracticeDraft = useCallback((dirty: boolean) => { practiceDraft.current = dirty; }, []);
   const markProjectDraft = useCallback((dirty: boolean) => { projectDraft.current = dirty; }, []);
   const closeAuxiliary = useCallback(() => {
     setAuxiliaryVisible(false);
@@ -292,7 +293,7 @@ export function App() {
 
   const [treeRevision, setTreeRevision] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [, setTutorLesson] = useState<{ packId: string; lessonId: string; request: number }>();
+  const [tutorLesson, setTutorLesson] = useState<{ packId: string; lessonId: string; request: number }>();
   const explanationOpening = useRef(false);
   const explanationMode = useRef(mode);
   explanationMode.current = mode;
@@ -306,6 +307,7 @@ export function App() {
   const consoleSize = useRef<[number, number] | null>(null);
   const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null);
   const [copilotActive, setCopilotActive] = useState(false);
+  const copilotSignIn = useRef<symbol | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nativeDialogOpen = useRef(false);
   const running = useRef(false);
@@ -333,27 +335,45 @@ export function App() {
     } catch (reason) { if (!/was not enabled|cancelled/i.test(errorMessage(reason))) notify(errorMessage(reason), true); }
   }, [bridge, notify]);
   const signInCopilot = useCallback(async () => {
+    if (copilotSignIn.current) return;
+    const attempt = Symbol();
+    copilotSignIn.current = attempt;
     try {
       const { userCode } = await bridge.copilot.beginSignIn();
+      if (copilotSignIn.current !== attempt) return;
       setDialog({ kind: 'copilot-code', code: userCode });
       const status = await bridge.copilot.finishSignIn();
+      if (copilotSignIn.current !== attempt) return;
       setDialog((current) => current?.kind === 'copilot-code' ? null : current);
-      notify(status.user ? `GitHub Copilot signed in as ${status.user}.` : `GitHub Copilot: ${status.status}.`);
+      if (status.status === 'NotAuthorized') notify('This GitHub account is not authorized to use Copilot.', true);
+      else notify(status.user ? `GitHub Copilot signed in as ${status.user}.` : 'GitHub Copilot signed in.');
     } catch (reason) {
+      if (copilotSignIn.current !== attempt) return;
       setDialog((current) => current?.kind === 'copilot-code' ? null : current);
       if (!/cancelled/i.test(errorMessage(reason))) notify(errorMessage(reason), true);
-    }
+    } finally { if (copilotSignIn.current === attempt) copilotSignIn.current = null; }
+  }, [bridge, notify]);
+  const cancelCopilotSignIn = useCallback(() => {
+    copilotSignIn.current = null;
+    setCopilotActive(false);
+    setDialog((current) => current?.kind === 'copilot-code' ? null : current);
+    void bridge.copilot.deactivate().catch((reason) => notify(errorMessage(reason), true));
   }, [bridge, notify]);
   const signOutCopilot = useCallback(async () => {
     try { const status = await bridge.copilot.signOut(); notify(status.user ? `Signed out of GitHub Copilot (${status.user}).` : 'Signed out of GitHub Copilot.'); }
     catch (reason) { notify(errorMessage(reason), true); }
   }, [bridge, notify]);
   const disableCopilot = useCallback(async () => {
-    try { await bridge.copilot.deactivate(); setCopilotActive(false); notify('GitHub Copilot disabled.'); }
+    try { await bridge.copilot.deactivate(); setCopilotActive(false); notify('AI inline completions disabled.'); }
     catch (reason) { notify(errorMessage(reason), true); }
   }, [bridge, notify]);
   const workspaceRootsKey = roots.map(({ path }) => path).join('\n');
   useEffect(() => { setCopilotActive(false); }, [workspaceRootsKey]);
+  useEffect(() => bridge.copilot.onDeactivated(() => {
+    copilotSignIn.current = null;
+    setCopilotActive(false);
+    setDialog((current) => current?.kind === 'copilot-code' ? null : current);
+  }), [bridge]);
   const refreshRecents = useCallback(() => {
     void bridge.getPreferences().then(({ recents: entries }) => setRecents(entries)).catch(() => {});
   }, []);
@@ -564,7 +584,7 @@ export function App() {
     // Start the local module and its desktop lease together. The panel can render
     // as soon as both resolve instead of waiting on the Suspense fallback.
     void Promise.all([loadPanel(panelMode), bridge.setOptionalPanel(panelMode, panelRoot)]).then(([module]) => {
-      if (current) setPanelContent(module ? { key: panelKey, module } : null);
+      if (current) setPanelContent({ key: panelKey, module });
     }, (reason: unknown) => {
       if (current) setPanelContent({ key: panelKey, error: errorMessage(reason) });
     });
@@ -1749,6 +1769,11 @@ export function App() {
     };
   });
 
+  const learningPacks = {
+    packs: bridge.learningPacks, library: packLibrary, loadError: packLoadError,
+    onLibraryChange: applyPackLibrary, onRetry: () => setPackAttempt((attempt) => attempt + 1),
+  };
+
   function renderSourceControl() {
     if (!sourceControlVisible) return undefined;
     if (!sourceControlBridge) return <aside className="explorer" aria-label="Source Control">
@@ -1808,6 +1833,21 @@ export function App() {
     }
     const module = panelContent.module;
     switch (module.mode) {
+      case 'learn': return <module.Component canAskTutor={settings.resourceProfile === 'full'} lessonSelection={tutorLesson}
+        onTutor={({ packId, lessonId, diagnostic }) => void openExplanation({ purpose: 'tutor', action: diagnostic ? 'debug' : lessonId ? 'concept' : 'hint',
+          question: diagnostic ? 'Help me investigate this diagnostic without writing the solution.' : 'Help me understand this concept and reason about my own code.',
+          ...(packId && lessonId ? { lesson: { packId, lessonId } } : {}), ...(diagnostic ? { diagnostic } : {}) })} {...learningPacks} bridge={bridge.learning} includeCatalog={true}
+        practice={bridge.practice} onPrepareRun={(path) => saveMany(documents.affected(path))} onStopRun={stop}
+        onManageContent={() => setDialog({ kind: 'learning-content' })} onPractice={() => selectWorkspace('practice')}
+        feedback={runReport?.tabId === activeId || lensSelection ? feedback : undefined} onClose={closeAuxiliary}
+        lensEnabled={settings.learningLens} sourceCurrent={sourceCurrent} lensSelection={feedback ? lensSelection : undefined}
+        canRevealDiagnostic={(diagnostic) => problemRows.some(({ problem, canReveal }) => canReveal && problem.raw === diagnostic.raw)}
+        onRevealDiagnostic={(diagnostic) => revealProblem(problemRows.findIndex(({ problem, canReveal }) => canReveal && problem.raw === diagnostic.raw))}
+        onExercise={({ entry, problemId }, stayInLearn) => {
+          setPracticeExercise(problemId);
+          if (!stayInLearn) selectWorkspace('practice');
+          openEntry(entry);
+        }}/>;
       case 'projects': return <module.Component onExplain={(action: ExplanationAction, project: NonNullable<ExplanationRequest['project']>) => void openExplanation({ purpose: 'project-lens', action, project,
         question: action === 'health' ? 'Identify evidence-based potential issues and suggestions. Clearly state uncertainty; do not claim a verified vulnerability or score.'
           : action === 'teach-project' ? 'Give a beginner reading path with validated citations and concept-checking questions.'
@@ -1820,7 +1860,11 @@ export function App() {
           else openWorkbenchEntry(entry);
         }}
         beforeRun={() => saveMany(root ? documents.affected(root.path) : [])} onDirtyChange={markProjectDraft}/>;
-      case 'practice': return <module.Component bridge={bridge.leetcode} onClose={closeAuxiliary}/>;
+      case 'practice': return <module.Component bridge={bridge.practice} onOpenEntry={openEntry}
+        onLearn={() => selectWorkspace('learn')}
+        initialProblem={practiceExercise}
+        onPrepareRun={(path) => saveMany(documents.affected(path))}
+        onClose={closeAuxiliary} onDirtyChange={markPracticeDraft}/>;
     }
   }
 
@@ -2046,11 +2090,11 @@ export function App() {
         {screen === 'welcome' && <span className="welcome-status"><Icon name="keyboard" size={14}/> {hint('new-file', 'New File')} <span>·</span> {hint('open-file', 'Open File')}</span>}
       </footer>
 
-      {dialog?.kind === 'copilot-code' && <Modal title="Sign in to GitHub Copilot" onClose={() => setDialog(null)}>
+      {dialog?.kind === 'copilot-code' && <Modal title="Sign in to GitHub Copilot" onClose={cancelCopilotSignIn}>
         <div className="device-code-dialog" aria-live="polite">
-          <p>Enter this one-time code at <b>github.com/login/device</b> (opened in your browser):</p>
+          <p>Enter this one-time code at <b>github.com/login/device</b> in your browser.</p>
           <div className="device-code" data-testid="copilot-device-code" aria-label={`One-time code: ${dialog.code.split('').join(' ')}`}>{dialog.code}</div>
-          <p className="device-code-hint">Ion finishes sign-in automatically once you authorize — keep this open. You can close it to cancel.</p>
+          <p className="device-code-hint">Ion finishes sign-in after you authorize. Closing this dialog cancels sign-in and turns off inline completions.</p>
         </div>
       </Modal>}
       {onboarding && <Onboarding replay={onboarding === 'replay'} onClose={dismissOnboarding}

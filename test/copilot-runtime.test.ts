@@ -28,6 +28,16 @@ test('selects the exact native executable filename for each supported platform',
   assert.equal(copilotExecutableName('win32'), 'copilot-language-server.exe')
 })
 
+test('the runtime installer excludes workspace-owned storage before fetching', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'ion-copilot-runtime-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  let fetched = 0
+  const fetchFixture: typeof fetch = async () => { fetched++; return new Response() }
+  await assert.rejects(installCopilotRuntime({ directory: join(root, 'copilot', 'runtime'), workspaceRoots: [root],
+    platform: 'darwin', arch: 'arm64', fetch: fetchFixture }), /does not overlap/)
+  assert.equal(fetched, 0)
+})
+
 test('verifies the archive digest before extraction and leaves no installed runtime on failure', async () => harness(async root => {
   let extracted = false
   await assert.rejects(installCopilotRuntime({ directory: join(root, 'copilot', 'runtime'), platform: 'darwin', arch: 'arm64',

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import { defaultSettings, type Entry, type MenuCommand, type OptionalPanel, type RunResult } from '../shared/contracts'
 import { isThemeId } from '../shared/themes'
 import { documentFormat } from '../shared/viewers'
@@ -20,7 +20,6 @@ import { entryName, fileText, isWithin, maxFileBytes, revision, workspaceRootLab
 import { fileMutations } from './file-mutations'
 import { readMarkdownImage, resolveMarkdownLink } from './markdown-assets'
 import { installMenu } from './menu'
-import { registerLeetcodeIpc } from './practice/leetcode-ipc'
 import { PreferenceStore } from './preferences'
 import { quickOpenQuery, searchWorkspace } from './quick-open'
 import { RecoveryStore } from './recovery'
@@ -170,22 +169,30 @@ const getRunTrust = () => runTrust ??= import('./run-trust').then(({ RunTrustSto
 const earlyFiles: string[] = []
 type CopilotSession = { target: BrowserWindow; controller: AbortController; roots: string[]; close(): Promise<void> }
   & ({ kind: 'github'; client: import('./copilot/client').CopilotLanguageClient }
-    | { kind: 'custom'; model: string })
+    | { kind: 'custom'; model: string; fingerprint: string; multiFile: boolean })
 let copilotSession: CopilotSession | undefined
 let copilotStartingController: AbortController | undefined
+let copilotStartingKind: CopilotSession['kind'] | undefined
 let copilotStartingRoots: string[] = []
 const pendingCopilotRequests = new Map<string, AbortController>()
 let copilotTestController: AbortController | undefined
 
 async function stopCopilotSession(): Promise<void> {
   copilotStartingController?.abort(new Error('Copilot session ended.'))
+  copilotTestController?.abort(new Error('Copilot session ended.'))
   for (const controller of pendingCopilotRequests.values()) controller.abort(new Error('Copilot session ended.'))
   pendingCopilotRequests.clear()
   const session = copilotSession
   copilotSession = undefined
   if (!session) return
   session.controller.abort(new Error('Copilot session ended.'))
+  if (session.target === window && !session.target.isDestroyed()) session.target.webContents.send('ion:copilot-deactivated')
   await session.close().catch(() => undefined)
+}
+
+async function cancelCustomProviderRequests() {
+  copilotTestController?.abort(new Error('The provider settings changed.'))
+  if (copilotSession?.kind === 'custom' || copilotStartingKind === 'custom') await stopCopilotSession()
 }
 
 function nativeTool(name: string): string {
@@ -1386,61 +1393,85 @@ function registerIpc(): void {
   })
   handle('copilot-cancel-test', async () => { copilotTestController?.abort(new Error('Provider test cancelled.')) })
   handle('copilot-activate', async (target, providerKind) => {
-    const kind = providerKind === 'custom' ? 'custom' : 'github'
+    if (providerKind !== 'github' && providerKind !== 'custom') throw new Error('Choose an inline completion provider.')
+    const kind = providerKind
     if (copilotSession?.target === target && copilotSession.kind === kind) {
       return copilotSession.kind === 'github' ? copilotSession.client.status()
         : { kind: 'Normal' as const, message: `Custom AI completions active (${copilotSession.model}).`, busy: false }
     }
     if (copilotSession?.target === target) await stopCopilotSession()
+    if (copilotStartingController) throw new Error('Inline completions are already starting.')
     const scope = files
     const roots = [...scope.rootPaths]
     if (!roots.length) throw new Error('Open a workspace folder before enabling inline completions.')
-    if (kind === 'custom') {
-      const vault = await providerVault()
-      const settings = await vault.get()
-      if (!settings.hasKey || !settings.model) throw new Error('Configure a provider base URL, model, and API key before enabling custom AI completions.')
-      const approval = await dialog.showMessageBox(target, {
-        type: 'warning', buttons: ['Cancel', 'Enable custom completions'], defaultId: 0, cancelId: 0,
-        message: 'Enable custom AI completions for this workspace?',
-        detail: `While enabled, the active editor file's contents around your cursor are sent to your configured provider (${settings.endpoint}, model ${settings.model}) to generate inline suggestions. If you turn on multi-file context in Settings, a few nearby open files from this workspace are also sent (files that look like secrets are excluded). Your API key stays encrypted in Ion and never leaves this computer except as the authorization header to that provider. You can disable it at any time.\n\nWorkspace: ${roots.join('\n')}`,
-      })
-      if (approval.response !== 1 || target !== window || scope !== files) throw new Error('Custom AI completions were not enabled.')
-      const controller = new AbortController()
-      const closed = () => controller.abort(new Error('The Ion window closed.'))
-      target.once('closed', closed)
-      copilotSession = { target, controller, roots, kind: 'custom', model: settings.model,
-        close: async () => { target.removeListener('closed', closed) } }
-      return { kind: 'Normal', message: `Custom AI completions active (${settings.model}).`, busy: false }
-    }
-    if (!(process.platform === 'darwin' && process.arch === 'arm64') && !(process.platform === 'win32' && process.arch === 'x64')) {
-      throw new Error('GitHub Copilot requires macOS Apple Silicon or Windows x64.')
-    }
-    const approval = await dialog.showMessageBox(target, {
-      type: 'warning', buttons: ['Cancel', 'Enable Copilot'], defaultId: 0, cancelId: 0,
-      message: 'Enable GitHub Copilot for this workspace?',
-      detail: `Ion will download GitHub’s official 1.575.0 language server (about 120 MB download, 160 MB installed) into its private profile. While enabled, the active editor file’s contents and cursor position can be sent to GitHub Copilot to provide suggestions. Ion sends only the active file, not workspace-wide context. This requires a GitHub Copilot account and uses GitHub’s service terms. You can disable it at any time.\n\nWorkspace: ${roots.join('\n')}`,
-    })
-    if (approval.response !== 1 || target !== window || scope !== files) throw new Error('GitHub Copilot was not enabled.')
-    if (copilotStartingController) throw new Error('GitHub Copilot is already starting.')
     const controller = new AbortController()
-    copilotStartingController = controller
-    copilotStartingRoots = roots
+    const current = () => !controller.signal.aborted && target === window && !target.isDestroyed() && scope === files
+      && scope.rootPaths.length === roots.length && roots.every((path, index) => path === scope.rootPaths[index])
     const closed = () => controller.abort(new Error('The Ion window closed.'))
+    copilotStartingController = controller
+    copilotStartingKind = kind
+    copilotStartingRoots = roots
     target.once('closed', closed)
     try {
-    const { installCopilotRuntime } = await import('./copilot/runtime')
-    const { executable } = await installCopilotRuntime({ directory: join(app.getPath('userData'), 'copilot', 'runtime'), signal: controller.signal })
-    if (controller.signal.aborted || target !== window || scope !== files) throw new Error('The workspace changed before GitHub Copilot could start.')
-    const { startCopilotService } = await import('./copilot/service')
-    const service = await startCopilotService({ executable, profile: join(app.getPath('userData'), 'copilot-profile'),
-      root: roots[0] ?? null, workspaceRoots: roots, applicationVersion: app.getVersion() }, controller.signal)
-    if (target !== window || scope !== files) { controller.abort(); await service.close(); throw new Error('The workspace changed before GitHub Copilot could start.') }
-    copilotSession = { target, controller, roots, kind: 'github', client: service.client, close: service.close }
-    return service.client.status()
+      const { settings: preferencesBefore } = await preferences.get()
+      if (!current() || preferencesBefore.copilotProvider !== kind) throw new Error('Inline completions were not enabled.')
+      if (kind === 'custom') {
+        const vault = await providerVault()
+        const { settings, fingerprint } = await vault.reviewedIdentity()
+        if (!settings.hasKey || !settings.model) throw new Error('Configure a provider base URL, model, and API key before enabling custom AI completions.')
+        const multiFile = preferencesBefore.aiMultiFileContext
+        const scopeCopy = multiFile
+          ? 'Ion can also send bounded saved excerpts from nearby open files from the same workspace folder. It excludes recognizable secret files and lines.'
+          : 'Related-file context is off for this session.'
+        if (!current()) throw new Error('Custom AI completions were not enabled.')
+        const approval = await dialog.showMessageBox(target, {
+          signal: controller.signal, type: 'warning', buttons: ['Cancel', 'Enable custom completions'], defaultId: 0, cancelId: 0,
+          message: 'Enable custom AI completions for this workspace?',
+          detail: `Ion will send source around the cursor to ${settings.endpoint} using ${settings.model}. ${scopeCopy} Your API key is sent only in the authorization header to that provider. You can disable completions at any time.\n\nWorkspace: ${roots.join('\n')}`,
+        })
+        if (approval.response !== 1 || !current()) throw new Error('Custom AI completions were not enabled.')
+        const { settings: preferencesAfter } = await preferences.get()
+        const latest = await vault.reviewedIdentity()
+        if (!current() || latest.fingerprint !== fingerprint || preferencesAfter.copilotProvider !== kind
+          || preferencesAfter.aiMultiFileContext !== multiFile) throw new Error('The provider or sharing settings changed. Enable inline completions again.')
+        copilotSession = { target, controller, roots, kind, model: settings.model, fingerprint, multiFile, close: async () => {} }
+        return { kind: 'Normal' as const, message: `Custom AI completions active (${settings.model}).`, busy: false }
+      }
+      if (!(process.platform === 'darwin' && process.arch === 'arm64') && !(process.platform === 'win32' && process.arch === 'x64')) {
+        throw new Error('GitHub Copilot requires macOS Apple Silicon or Windows x64.')
+      }
+      const approval = await dialog.showMessageBox(target, {
+        signal: controller.signal, type: 'warning', buttons: ['Cancel', 'Enable Copilot'], defaultId: 0, cancelId: 0,
+        message: 'Enable GitHub Copilot for this workspace?',
+        detail: `Ion will download GitHub’s official 1.575.0 language server (about 120 MB download, 160 MB installed) into its private profile. Ion can share the active document and cursor with the server, which runs with your user permissions. This requires a GitHub Copilot account and uses GitHub’s service terms. You can disable it at any time.\n\nWorkspace: ${roots.join('\n')}`,
+      })
+      if (approval.response !== 1 || !current()) throw new Error('GitHub Copilot was not enabled.')
+      const { installCopilotRuntime } = await import('./copilot/runtime')
+      const { executable } = await installCopilotRuntime({ directory: join(app.getPath('userData'), 'copilot', 'runtime'),
+        workspaceRoots: roots, signal: controller.signal })
+      if (!current()) throw new Error('The workspace changed before GitHub Copilot could start.')
+      const { startCopilotService } = await import('./copilot/service')
+      const service = await startCopilotService({ executable, profile: join(app.getPath('userData'), 'copilot-profile'),
+        root: null, workspaceRoots: roots, applicationVersion: app.getVersion(),
+        openDeviceLogin: async () => {
+          if (!current() || copilotSession?.controller !== controller) throw new Error('The sign-in window changed.')
+          await shell.openExternal('https://github.com/login/device')
+        },
+      }, controller.signal)
+      if (!current()) {
+        controller.abort()
+        await service.close()
+        throw new Error('The workspace changed before GitHub Copilot could start.')
+      }
+      copilotSession = { target, controller, roots, kind, client: service.client, close: service.close }
+      return service.client.status()
     } finally {
       target.removeListener('closed', closed)
-      if (copilotStartingController === controller) copilotStartingController = undefined
-      if (copilotStartingController === undefined) copilotStartingRoots = []
+      if (copilotStartingController === controller) {
+        copilotStartingController = undefined
+        copilotStartingKind = undefined
+        copilotStartingRoots = []
+      }
     }
   })
   handle('copilot-deactivate', async () => { await stopCopilotSession() })
@@ -1450,16 +1481,14 @@ function registerIpc(): void {
       : { kind: 'Normal' as const, message: `Custom AI completions active (${copilotSession.model}).`, busy: false }
   })
   handle('copilot-close-document', async target => {
-    if (copilotSession?.target === target && copilotSession.kind === 'github') await copilotSession.client.closeDocument()
+    if (copilotSession?.target !== target) return
+    for (const controller of pendingCopilotRequests.values()) controller.abort(new Error('The active editor changed.'))
+    if (copilotSession.kind === 'github') await copilotSession.client.closeDocument()
   })
   handle('copilot-sign-in', async target => {
     const current = copilotSession
     if (!current || current.target !== target || current.kind !== 'github') throw new Error('Sign-in applies only to GitHub Copilot. Enable it first.')
-    const { userCode } = await current.client.beginSignIn(current.controller.signal)
-    await shell.openExternal('https://github.com/login/device')
-    // Show the code non-modally in the renderer; the renderer then calls finish,
-    // which polls GitHub's device flow and resolves once the user authorizes.
-    return { userCode }
+    return current.client.beginSignIn(current.controller.signal)
   })
   handle('copilot-finish-sign-in', async target => {
     const current = copilotSession
@@ -1469,43 +1498,43 @@ function registerIpc(): void {
   handle('copilot-sign-out', async target => {
     const current = copilotSession
     if (!current || current.target !== target || current.kind !== 'github') throw new Error('Sign-in applies only to GitHub Copilot. Enable it first.')
+    for (const controller of pendingCopilotRequests.values()) controller.abort(new Error('GitHub Copilot signed out.'))
     return current.client.signOut(current.controller.signal)
   })
   handle('copilot-complete', async (target, requestId, documentValue, at, triggerKind, context) => {
     const current = copilotSession
     if (!current || current.target !== target || typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/.test(requestId)
-      || pendingCopilotRequests.size >= 8 || !documentValue || typeof documentValue !== 'object') throw new Error('Enable inline completions first.')
+      || pendingCopilotRequests.has(requestId) || pendingCopilotRequests.size >= 8 || (triggerKind !== 1 && triggerKind !== 2)) {
+      throw new Error('Enable inline completions first.')
+    }
+    for (const controller of pendingCopilotRequests.values()) controller.abort(new Error('A newer completion superseded this request.'))
+    const scope = files
     const requestController = new AbortController()
     pendingCopilotRequests.set(requestId, requestController)
-    const document = documentValue as import('./copilot/client').CopilotDocument
+    const signal = AbortSignal.any([requestController.signal, current.controller.signal])
+    const stillCurrent = () => !signal.aborted && current === copilotSession && target === window && scope === files
+      && current.roots.length === scope.rootPaths.length && current.roots.every((path, index) => path === scope.rootPaths[index])
     try {
-      let path: string
-      try { path = fileURLToPath(new URL(document.uri)) } catch { throw new Error('Completions accept only an open local workspace file.') }
-      const inspected = await files.inspect(path, 'file')
-      if (!files.rootFor(inspected.path)) throw new Error('Completions accept only an active file in the open workspace.')
-      if (current !== copilotSession || target !== window) throw new Error('The completion session ended.')
-      const position = at as import('./copilot/client').CopilotPosition
+      const { authorizeCopilotDocument, authorizeCopilotContext, checkedCopilotPosition } = await import('./copilot/boundary')
+      if (!stillCurrent()) return []
+      const { document, root, path } = await authorizeCopilotDocument(scope, documentValue)
+      const position = checkedCopilotPosition(document, at)
+      if (!stillCurrent()) return []
       if (current.kind === 'custom') {
-        // Multi-file context isolation: enforce the workspace boundary in main —
-        // only files that resolve inside an open workspace root may be sent. The
-        // custom provider then bounds + secret-excludes them.
-        let safeContext: unknown[] | undefined
-        if (Array.isArray(context)) {
-          safeContext = []
-          for (const item of context as unknown[]) {
-            const entry = item as { uri?: unknown }
-            if (!entry || typeof entry.uri !== 'string') continue
-            let contextPath: string
-            try { contextPath = fileURLToPath(new URL(entry.uri)) } catch { continue }
-            if (files.rootFor(contextPath)) safeContext.push(item)
-            if (safeContext.length >= 5) break
-          }
-        }
-        const { requestCustomCompletion } = await import('./copilot/custom')
-        return await requestCustomCompletion(await providerVault(), document, position, requestController.signal, undefined, safeContext)
+        const extra = await authorizeCopilotContext(scope, root, path, current.multiFile, context)
+        const [{ requestCustomCompletion }, vault] = await Promise.all([import('./copilot/custom'), providerVault()])
+        if (!stillCurrent()) return []
+        const result = await requestCustomCompletion(vault, document, position, signal, undefined, extra, current.fingerprint)
+        return stillCurrent() ? result : []
       }
-      return await current.client.complete(document, position, triggerKind as 1 | 2, requestController.signal)
-    } finally { pendingCopilotRequests.delete(requestId) }
+      const result = await current.client.complete(document, position, triggerKind, signal)
+      return stillCurrent() ? result : []
+    } catch (error) {
+      if (!stillCurrent()) return []
+      throw error
+    } finally {
+      if (pendingCopilotRequests.get(requestId) === requestController) pendingCopilotRequests.delete(requestId)
+    }
   })
   handle('copilot-cancel-completion', async (target, requestId) => {
     if (typeof requestId === 'string' && copilotSession?.target === target) pendingCopilotRequests.get(requestId)?.abort(new Error('Completion request cancelled.'))
@@ -1519,7 +1548,6 @@ function registerIpc(): void {
   handle('copilot-accepted', async (target, id) => {
     if (copilotSession?.target === target && copilotSession.kind === 'github' && typeof id === 'string') await copilotSession.client.accepted(id)
   })
-  registerLeetcodeIpc(handle, { vault: providerVault })
   handle('get-preferences', async () => {
     const result = await preferences.get()
     applyProfile(result.settings.resourceProfile)
@@ -1527,7 +1555,9 @@ function registerIpc(): void {
     return result
   })
   handle('update-settings', async (_target, patch) => {
-    const result = await preferences.updateSettings(patch)
+    const changesSharing = patch && typeof patch === 'object'
+      && (Object.hasOwn(patch, 'copilotProvider') || Object.hasOwn(patch, 'aiMultiFileContext'))
+    const [result] = await Promise.all([preferences.updateSettings(patch), changesSharing ? stopCopilotSession() : undefined])
     if (learningLensEnabled !== result.learningLens) learningSelectionGeneration++
     learningLensEnabled = result.learningLens
     openFullScreen = result.openFullScreen
@@ -2638,6 +2668,7 @@ function registerIpc(): void {
     const handlers = await onlineProjects(target)
     cancelExplanations()
     handlers.cancelOnline()
+    await cancelCustomProviderRequests()
     return handlers.configure(target, value)
   })
   handle('projects-propose', async (target, goal) => (await onlineProjects(target)).propose(target, goal))
@@ -2648,6 +2679,7 @@ function registerIpc(): void {
     if (!currentExplanationPane(lease)) throw new Error('The AI explanation pane changed.')
     cancelExplanations()
     projectHandlers?.cancelOnline()
+    await cancelCustomProviderRequests()
     const settings = await vault.update(value)
     if (!explanationBoundary(lease)) throw new Error('The AI explanation pane changed.')
     return settings

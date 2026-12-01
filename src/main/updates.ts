@@ -21,6 +21,11 @@ interface Installer {
   bytes: number
 }
 
+function sameInstaller(left: Installer | undefined, right: Installer | undefined): boolean {
+  return Boolean(left && right && left.name === right.name && left.url === right.url
+    && left.bytes === right.bytes && left.digest === right.digest)
+}
+
 export interface DownloadedUpdate extends Installer { path: string; latest: string }
 const cacheFolder = /^Ion Update [A-Za-z0-9]{6}$/
 
@@ -103,6 +108,7 @@ export class GitHubUpdates {
   private checkPending?: Promise<UpdateStatus>
   private downloadController?: AbortController
   private downloaded?: DownloadedUpdate
+  private receipt?: { path: string; installer: Installer }
   private notice?: string
 
   constructor(private readonly current: string, private readonly platform: string, private readonly arch: string,
@@ -111,11 +117,11 @@ export class GitHubUpdates {
   status(): UpdateStatus {
     const status = this.result?.status ?? { current: this.current, state: 'unchecked' as const }
     return { ...status, ...(this.notice ? { notice: this.notice } : {}),
-      ...(status.state === 'available' && this.downloaded?.name === status.name ? { ready: true } : {}) }
+      ...(status.state === 'available' && sameInstaller(this.downloaded, this.result?.installer) ? { ready: true } : {}) }
   }
 
   ready(): DownloadedUpdate {
-    if (!this.downloaded || this.status().state !== 'available' || this.result?.installer?.name !== this.downloaded.name) {
+    if (!this.downloaded || !sameInstaller(this.downloaded, this.result?.installer)) {
       throw new Error('Download and verify the update before installing it.')
     }
     return { ...this.downloaded }
@@ -166,14 +172,22 @@ export class GitHubUpdates {
       if (!stat.isFile() || stat.size !== result.installer.bytes) return
       this.result = result
       this.downloaded = { ...result.installer, latest: result.status.latest, path: payload }
+      this.receipt = { path, installer: result.installer }
       await pruneCache(destination, saved.folder)
     } catch { /* A missing or damaged receipt never blocks ordinary editing. */ }
   }
 
   check(): Promise<UpdateStatus> {
     if (this.checkPending) return this.checkPending
-    this.checkPending = this.getLatest().then((result) => {
+    this.checkPending = this.getLatest().then(async (result) => {
       this.result = result
+      const stale = this.downloaded && !sameInstaller(this.downloaded, result.installer) ? this.downloaded : undefined
+      if (stale) this.downloaded = undefined
+      if (this.receipt && !sameInstaller(this.receipt.installer, result.installer)) {
+        await rm(this.receipt.path, { force: true })
+        this.receipt = undefined
+      }
+      if (stale) await rm(dirname(stale.path), { recursive: true, force: true }).catch(() => undefined)
       return this.status()
     }).finally(() => { this.checkPending = undefined })
     return this.checkPending
@@ -219,14 +233,22 @@ export class GitHubUpdates {
   }
 
   async download(destination: string, persist = false): Promise<{ name: string; path: string }> {
-    const installer = this.result?.installer
-    if (!installer) throw new Error('Check for an available update first.')
-    if (this.downloaded?.name === installer.name) return this.downloaded
+    if (this.checkPending) await this.checkPending
+    const result = this.result
+    if (!result?.installer || result.status.state !== 'available') throw new Error('Check for an available update first.')
+    const { installer, status: { latest } } = result
+    if (this.downloaded && sameInstaller(this.downloaded, installer)) return this.downloaded
     if (this.downloadController) throw new Error('An update download is already running.')
+    const requireCurrentAsset = () => {
+      if (!sameInstaller(this.result?.installer, installer)) {
+        throw new Error('The release changed during the download. Check for updates again.')
+      }
+    }
     const controller = new AbortController()
     this.downloadController = controller
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(240_000)])
     let directory: string | undefined
+    let receiptPath: string | undefined
     let published = false
     try {
       await mkdir(destination, { recursive: true, mode: 0o700 })
@@ -262,8 +284,8 @@ export class GitHubUpdates {
         throw new Error('Could not mark the installer as an internet download. Download it from Ion’s GitHub Releases page instead.')
       }
       signal.throwIfAborted()
+      requireCurrentAsset()
       await rename(temporary, path)
-      const latest = this.result!.status.state === 'available' ? this.result!.status.latest : ''
       if (persist) {
         const receipt = { folder: basename(directory), release: {
           tag_name: 'v' + latest, draft: false, prerelease: false,
@@ -273,13 +295,17 @@ export class GitHubUpdates {
         try {
           const file = await open(temporaryReceipt, 'wx', 0o600)
           try { await file.writeFile(JSON.stringify(receipt)); await file.sync() } finally { await file.close() }
-          await rename(temporaryReceipt, join(destination, 'ready.json'))
+          requireCurrentAsset()
+          const readyPath = join(destination, 'ready.json')
+          await rename(temporaryReceipt, readyPath)
+          receiptPath = readyPath
         } finally { await rm(temporaryReceipt, { force: true }) }
         await pruneCache(destination, basename(directory))
       }
-      const previous = this.downloaded
+      signal.throwIfAborted()
+      requireCurrentAsset()
       this.downloaded = { ...installer, latest, path }
-      if (previous && dirname(previous.path) !== directory) await rm(dirname(previous.path), { recursive: true, force: true })
+      if (receiptPath) this.receipt = { path: receiptPath, installer }
       published = true
       return { name: installer.name, path }
     } catch (error) {
@@ -287,6 +313,7 @@ export class GitHubUpdates {
       if (signal.aborted) throw new Error('The update download timed out. Try again.')
       throw error
     } finally {
+      if (!published && receiptPath) await rm(receiptPath, { force: true }).catch(() => undefined)
       if (!published && directory) await rm(directory, { recursive: true, force: true }).catch(() => undefined)
       this.downloadController = undefined
     }

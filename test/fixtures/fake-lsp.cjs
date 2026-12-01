@@ -43,6 +43,7 @@ process.stdin.on('data', chunk => {
       selectionRange: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } },
     }] })
     else if (message.method === 'ion/huge') process.stdout.write('Content-Length: 9000000\r\n\r\n')
+    else if (message.method === 'ion/partial') process.stdout.write('Content-Length: 100\r\n\r\n{', () => process.exit(0))
     else if (message.method === 'shutdown') send({ jsonrpc: '2.0', id: message.id, result: null })
     else if (message.method === 'exit') process.exit(0)
   }

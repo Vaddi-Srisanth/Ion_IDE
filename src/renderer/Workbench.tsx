@@ -692,10 +692,10 @@ export function Workbench(props: WorkbenchProps) {
             aria-label={mode === 'projects' ? 'Toggle Project Lens panel' : 'Project Lens'} data-testid="navigate-projects"
             aria-pressed={mode === 'projects' && Boolean(auxiliary) && !sourceControl}
             onClick={() => mode === 'projects' ? onToggleAuxiliary() : onWorkspace('projects')}><Icon name="map" size={18}/><span>Lens</span></button>
-          <button className="activity-button experience-button" type="button" title={mode === 'practice' ? hint('toggle-auxiliary', 'Toggle LeetCode panel') : 'LeetCode'}
-            aria-label={mode === 'practice' ? 'Toggle LeetCode panel' : 'LeetCode'} data-testid="navigate-practice"
-            aria-pressed={mode === 'practice' && Boolean(auxiliary) && !sourceControl}
-            onClick={() => mode === 'practice' ? onToggleAuxiliary() : onWorkspace('practice')}><Icon name="flask" size={18}/><span>LeetCode</span></button>
+          <button className="activity-button experience-button" type="button" title={mode === 'learn' || mode === 'practice' ? hint('toggle-auxiliary', `Toggle ${modeName} panel`) : 'Learn'}
+            aria-label={mode === 'learn' || mode === 'practice' ? `Toggle ${modeName} panel` : 'Learn'} data-testid="navigate-learn"
+            aria-pressed={(mode === 'learn' || mode === 'practice') && Boolean(auxiliary) && !sourceControl}
+            onClick={() => mode === 'learn' || mode === 'practice' ? onToggleAuxiliary() : onWorkspace('learn')}><Icon name="book" size={18}/><span>Learn</span></button>
           <div className="activity-end"><span className="signal" title="Local workspace"/></div>
         </nav>
         {settings.showExplorer && <>

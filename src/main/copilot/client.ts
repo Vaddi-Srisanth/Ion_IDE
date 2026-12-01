@@ -1,18 +1,28 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { CopilotDocument, CopilotInlineCompletion, CopilotPosition, CopilotStatus } from '../../shared/copilot'
+import { checkedCopilotDocument, checkedCopilotPosition, containsRecognizableCredential } from './boundary'
 export type { CopilotDocument, CopilotInlineCompletion, CopilotPosition, CopilotStatus } from '../../shared/copilot'
 
 export interface CopilotTransport {
   request(method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal): Promise<unknown>
   notify(method: string, params: unknown): Promise<void>
   onNotification(method: string, handler: (params: unknown) => void): { dispose(): void }
+  onRequest?(method: string, handler: (params: unknown) => Promise<unknown>): { dispose(): void }
   stop(): Promise<void>
 }
 
-const byteLimit = 256 * 1024
 const itemLimit = 5
 const itemTextLimit = 16 * 1024
 const identityCommand = 'github.copilot.didAcceptCompletionItem'
+const deviceFlowTimeout = 15 * 60_000
+const validAccountStatus = new Set(['OK', 'MaybeOk', 'AlreadySignedIn', 'SignedIn', 'NotAuthorized', 'NotSignedIn'])
+const statusMessages: Record<CopilotStatus['kind'], string> = {
+  Normal: 'GitHub Copilot is ready.',
+  Warning: 'GitHub Copilot reported a temporary issue.',
+  Error: 'GitHub Copilot is not signed in or authorized.',
+  Inactive: 'GitHub Copilot is unavailable for this file.',
+}
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
@@ -23,20 +33,6 @@ function position(value: unknown): CopilotPosition | undefined {
   if (!row || !Number.isSafeInteger(row.line) || (row.line as number) < 0
     || !Number.isSafeInteger(row.character) || (row.character as number) < 0) return
   return { line: row.line as number, character: row.character as number }
-}
-
-function checkedDocument(value: CopilotDocument): CopilotDocument {
-  let uri: URL | undefined
-  try { uri = new URL(value?.uri) } catch { /* rejected below */ }
-  if (!value || typeof value !== 'object' || typeof value.uri !== 'string' || value.uri.length > 4096
-    || uri?.protocol !== 'file:' || !value.uri.startsWith('file:///') || uri.host || !uri.pathname.startsWith('/')
-    || uri.username || uri.password || uri.search || uri.hash
-    || value.uri.includes('\0') || typeof value.languageId !== 'string'
-    || !/^[A-Za-z0-9_+.-]{1,64}$/.test(value.languageId) || !Number.isSafeInteger(value.version) || value.version < 1
-    || typeof value.text !== 'string' || Buffer.byteLength(value.text) > byteLimit || value.text.includes('\0')) {
-    throw new Error('Copilot requires a current, bounded local source document.')
-  }
-  return value
 }
 
 function validRange(value: unknown): { start: CopilotPosition; end: CopilotPosition } | undefined {
@@ -59,20 +55,34 @@ function validAcceptanceCommand(value: unknown): { command: string; arguments: u
  */
 export class CopilotLanguageClient {
   private readonly statusListener: { dispose(): void }
+  private readonly showDocumentListener?: { dispose(): void }
   private statusValue: CopilotStatus = { kind: 'Error', message: 'Not signed in to GitHub Copilot.', busy: false }
   private document?: CopilotDocument
+  private documentQueue = Promise.resolve()
   private active?: AbortController
-  private signInCommand?: { command: string; arguments: unknown[] }
+  private signIn?: { controller: AbortController; userCode?: string; executing: boolean; browserOpened: boolean }
   private readonly completions = new Map<string, { item: Record<string, unknown>; command?: { command: string; arguments: unknown[] }; version: number }>()
   private closed = false
 
-  constructor(private readonly transport: CopilotTransport, private readonly onStatus?: (status: CopilotStatus) => void) {
+  constructor(private readonly transport: CopilotTransport, private readonly onStatus?: (status: CopilotStatus) => void,
+    openDeviceLogin?: () => Promise<void>) {
     this.statusListener = transport.onNotification('didChangeStatus', value => {
       const row = object(value)
-      if (!row || !['Normal', 'Error', 'Warning', 'Inactive'].includes(row.kind as string)
-        || typeof row.message !== 'string' || row.message.length > 512 || /[\x00-\x1f\x7f]/.test(row.message)) return
-      this.statusValue = { kind: row.kind as CopilotStatus['kind'], message: row.message, busy: row.busy === true }
+      if (!row || typeof row.kind !== 'string' || !Object.hasOwn(statusMessages, row.kind)) return
+      const kind = row.kind as CopilotStatus['kind']
+      this.statusValue = { kind, message: statusMessages[kind], busy: row.busy === true }
       this.onStatus?.({ ...this.statusValue })
+    })
+    if (openDeviceLogin) this.showDocumentListener = transport.onRequest?.('window/showDocument', async value => {
+      const flow = this.signIn
+      const row = object(value)
+      if (!flow?.executing || flow.controller.signal.aborted || flow.browserOpened || typeof row?.uri !== 'string') return { success: false }
+      let url: URL
+      try { url = new URL(row.uri) } catch { return { success: false } }
+      if (url.origin !== 'https://github.com' || url.pathname !== '/login/device' || url.username || url.password || url.hash
+        || (url.search && (url.searchParams.size !== 1 || url.searchParams.get('user_code') !== flow.userCode))) return { success: false }
+      flow.browserOpened = true
+      try { await openDeviceLogin(); return { success: true } } catch { return { success: false } }
     })
   }
 
@@ -81,38 +91,61 @@ export class CopilotLanguageClient {
   /** Uses GitHub's local-only status check; no token or credential reaches the caller. */
   async checkStatus(signal?: AbortSignal): Promise<{ status: string; user?: string }> {
     const value = object(await this.transport.request('checkStatus', { options: { localChecksOnly: true } }, 5000, signal))
-    if (typeof value?.status !== 'string' || value.status.length > 80) throw new Error('GitHub Copilot returned an invalid account status.')
-    const user = typeof value.user === 'string' && value.user.length <= 100 && !/[\x00-\x1f\x7f]/.test(value.user)
+    if (typeof value?.status !== 'string' || !validAccountStatus.has(value.status)) throw new Error('GitHub Copilot returned an invalid account status.')
+    const user = typeof value.user === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value.user) && !containsRecognizableCredential(value.user)
       ? value.user : undefined
     return { status: value.status, ...(user ? { user } : {}) }
   }
 
   /** Begins the official device flow and retains the server command in main only. */
   async beginSignIn(signal?: AbortSignal): Promise<{ userCode: string }> {
-    this.signInCommand = undefined
-    const value = object(await this.transport.request('signIn', {}, 10_000, signal))
-    const command = object(value?.command)
-    if (typeof value?.userCode !== 'string' || !/^[A-Z0-9-]{4,16}$/.test(value.userCode)
-      || command?.command !== 'github.copilot.finishDeviceFlow'
-      || !Array.isArray(command.arguments) || command.arguments.length !== 0) {
-      throw new Error('GitHub Copilot returned an invalid sign-in request.')
+    if (this.closed || this.signIn) throw new Error('GitHub Copilot is already signing in or is disabled.')
+    const flow = { controller: new AbortController(), userCode: undefined as string | undefined, executing: false, browserOpened: false }
+    this.signIn = flow
+    const combined = signal ? AbortSignal.any([flow.controller.signal, signal]) : flow.controller.signal
+    try {
+      const value = object(await this.transport.request('signIn', {}, 10_000, combined))
+      combined.throwIfAborted()
+      const command = object(value?.command)
+      if (typeof value?.userCode !== 'string' || !/^[A-Z0-9-]{4,16}$/.test(value.userCode)
+        || command?.command !== 'github.copilot.finishDeviceFlow'
+        || !Array.isArray(command.arguments) || command.arguments.length !== 0) {
+        throw new Error('GitHub Copilot returned an invalid sign-in request.')
+      }
+      flow.userCode = value.userCode
+      return { userCode: value.userCode }
+    } catch (error) {
+      if (this.signIn === flow) this.signIn = undefined
+      throw error
     }
-    this.signInCommand = { command: 'github.copilot.finishDeviceFlow', arguments: [] }
-    return { userCode: value.userCode }
   }
 
   /** Completes only the command returned by the official sign-in request. */
   async finishSignIn(signal?: AbortSignal): Promise<{ status: string; user?: string }> {
-    const command = this.signInCommand
-    this.signInCommand = undefined
-    if (!command) throw new Error('Start Copilot sign-in before completing it.')
-    await this.transport.request('workspace/executeCommand', command, 10_000, signal)
-    return this.checkStatus(signal)
+    const flow = this.signIn
+    if (!flow?.userCode || flow.executing) throw new Error('Start Copilot sign-in before completing it.')
+    flow.executing = true
+    const deadline = AbortSignal.timeout(deviceFlowTimeout)
+    const combined = AbortSignal.any([flow.controller.signal, deadline, ...(signal ? [signal] : [])])
+    try {
+      await this.transport.request('workspace/executeCommand',
+        { command: 'github.copilot.finishDeviceFlow', arguments: [] }, deviceFlowTimeout, combined)
+      for (;;) {
+        combined.throwIfAborted()
+        const status = await this.checkStatus(combined)
+        combined.throwIfAborted()
+        if (status.status !== 'NotSignedIn') return status
+        await delay(1000, undefined, { signal: combined })
+      }
+    } catch (error) {
+      if (deadline.aborted) throw new Error('GitHub Copilot sign-in expired. Start a new sign-in.')
+      if (combined.aborted) throw new Error('GitHub Copilot sign-in was cancelled.')
+      throw error
+    } finally { if (this.signIn === flow) this.signIn = undefined }
   }
 
   async signOut(signal?: AbortSignal): Promise<{ status: string; user?: string }> {
-    this.signInCommand = undefined
-    this.cancelCompletion()
+    if (this.signIn) throw new Error('Cancel the current GitHub Copilot sign-in before signing out.')
     await this.closeDocument()
     await this.transport.request('signOut', {}, 10_000, signal)
     return this.checkStatus(signal)
@@ -121,28 +154,9 @@ export class CopilotLanguageClient {
   async complete(documentValue: CopilotDocument, at: CopilotPosition, triggerKind: 1 | 2,
     signal?: AbortSignal): Promise<CopilotInlineCompletion[]> {
     if (this.closed) throw new Error('GitHub Copilot is not active.')
-    const document = checkedDocument(documentValue)
-    if (!position(at) || at.line >= document.text.split(/\r\n|\r|\n/).length
-      || at.character > lineLength(document.text, at.line)) throw new Error('Copilot completion position is outside the current document.')
-    const previous = this.document
-    if (previous && previous.uri !== document.uri) await this.closeDocument()
-    if (!this.document) {
-      await this.transport.notify('textDocument/didOpen', { textDocument: {
-        uri: document.uri, languageId: document.languageId, version: document.version, text: document.text,
-      } })
-    } else if (document.version < this.document.version) {
-      throw new Error('Copilot document version moved backwards.')
-    } else if (document.version === this.document.version && document.text !== this.document.text) {
-      throw new Error('Copilot source changed without a new editor version.')
-    } else if (document.languageId !== this.document.languageId) {
-      throw new Error('Copilot document language changed without reopening the document.')
-    } else if (document.version > this.document.version) {
-      await this.transport.notify('textDocument/didChange', {
-        textDocument: { uri: document.uri, version: document.version }, contentChanges: [{ text: document.text }],
-      })
-    }
-    this.document = { ...document }
-    await this.transport.notify('textDocument/didFocus', { textDocument: { uri: document.uri } })
+    if (signal?.aborted || this.signIn) return []
+    const document = checkedCopilotDocument(documentValue)
+    at = checkedCopilotPosition(document, at)
     this.cancelCompletion()
     const controller = new AbortController()
     this.active = controller
@@ -150,33 +164,34 @@ export class CopilotLanguageClient {
     signal?.addEventListener('abort', abort, { once: true })
     if (signal?.aborted) controller.abort(signal.reason)
     try {
-      let response: Record<string, unknown> | undefined
-      try {
-        response = object(await this.transport.request('textDocument/inlineCompletion', {
-          textDocument: { uri: document.uri, version: document.version }, position: at,
-          context: { triggerKind }, formattingOptions: { tabSize: 4, insertSpaces: true },
-        }, 3000, controller.signal))
-      } catch (error) {
-        if (controller.signal.aborted) return []
-        throw error
-      }
+      await this.queueDocument(async () => {
+        if (!controller.signal.aborted) await this.synchronizeDocument(document, controller.signal)
+      })
+      if (controller.signal.aborted) return []
+      const response = object(await this.transport.request('textDocument/inlineCompletion', {
+        textDocument: { uri: document.uri, version: document.version }, position: at,
+        context: { triggerKind }, formattingOptions: { tabSize: 4, insertSpaces: true },
+      }, 3000, controller.signal))
       if (controller.signal.aborted || this.document?.uri !== document.uri || this.document.version !== document.version) return []
       if (!Array.isArray(response?.items)) return []
       const result: CopilotInlineCompletion[] = []
+      const length = document.text.split(/\r\n|\r|\n/)[at.line].length
       for (const raw of response.items.slice(0, itemLimit)) {
         const item = object(raw), range = validRange(item?.range)
         const insertText = typeof item?.insertText === 'string' && Buffer.byteLength(item.insertText) <= itemTextLimit
-          && !item.insertText.includes('\0') ? item.insertText : undefined
+          && !item.insertText.includes('\0') && !containsRecognizableCredential(item.insertText) ? item.insertText : undefined
         if (!item || !range || insertText === undefined || !insertText || range.start.line !== at.line || range.end.line !== at.line
           || range.start.character > at.character || range.end.character < at.character
-          || range.end.line >= document.text.split(/\r\n|\r|\n/).length
-          || range.end.character > lineLength(document.text, range.end.line)) continue
+          || range.end.character > length) continue
         const id = randomUUID(), command = validAcceptanceCommand(item.command)
         this.completions.set(id, { item, ...(command && { command }), version: document.version })
         while (this.completions.size > 32) this.completions.delete(this.completions.keys().next().value!)
         result.push({ id, text: insertText, range, version: document.version })
       }
       return result
+    } catch (error) {
+      if (controller.signal.aborted) return []
+      throw error
     } finally {
       signal?.removeEventListener('abort', abort)
       if (this.active === controller) this.active = undefined
@@ -202,10 +217,46 @@ export class CopilotLanguageClient {
     await this.transport.request('workspace/executeCommand', selected.command, 3000)
   }
 
-  cancelCompletion(): void { this.active?.abort(new Error('Copilot completion superseded.')) }
+  cancelCompletion(): void {
+    this.active?.abort(new Error('Copilot completion superseded.'))
+    this.completions.clear()
+  }
+
+  private queueDocument(action: () => Promise<void>): Promise<void> {
+    const next = this.documentQueue.then(action)
+    this.documentQueue = next.catch(() => undefined)
+    return next
+  }
+
+  private async synchronizeDocument(document: CopilotDocument, signal: AbortSignal): Promise<void> {
+    if (this.document?.uri !== document.uri || this.document.languageId !== document.languageId) {
+      await this.closeSynchronizedDocument()
+      if (signal.aborted) return
+      await this.transport.notify('textDocument/didOpen', { textDocument: document })
+      this.document = document
+      await this.transport.notify('textDocument/didFocus', { textDocument: { uri: document.uri } })
+      return
+    }
+    if (document.version < this.document.version) throw new Error('Copilot document version moved backwards.')
+    if (document.version === this.document.version) {
+      if (document.text !== this.document.text) throw new Error('Copilot source changed without a new editor version.')
+      return
+    }
+    const lines = this.document.text.split(/\r\n|\r|\n/)
+    await this.transport.notify('textDocument/didChange', {
+      textDocument: { uri: document.uri, version: document.version },
+      contentChanges: [{ range: { start: { line: 0, character: 0 },
+        end: { line: lines.length - 1, character: lines.at(-1)!.length } }, text: document.text }],
+    })
+    this.document = document
+  }
 
   async closeDocument(): Promise<void> {
     this.cancelCompletion()
+    await this.queueDocument(() => this.closeSynchronizedDocument())
+  }
+
+  private async closeSynchronizedDocument(): Promise<void> {
     const document = this.document
     this.document = undefined
     this.completions.clear()
@@ -215,13 +266,13 @@ export class CopilotLanguageClient {
   async close(): Promise<void> {
     if (this.closed) return
     this.closed = true
+    this.signIn?.controller.abort(new Error('GitHub Copilot sign-in was cancelled.'))
     this.cancelCompletion()
     this.statusListener.dispose()
-    try { await this.closeDocument() } finally { await this.transport.stop() }
+    this.showDocumentListener?.dispose()
+    // Start stopping the owned process even if an earlier pipe write is awaiting backpressure.
+    const closing = this.closeDocument()
+    const [, stopped] = await Promise.allSettled([closing, this.transport.stop()])
+    if (stopped.status === 'rejected') throw stopped.reason
   }
-}
-
-function lineLength(text: string, line: number): number {
-  const lines = text.split(/\r\n|\r|\n/)
-  return lines[line]?.length ?? -1
 }

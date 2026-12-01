@@ -6,18 +6,24 @@ class FixtureTransport implements CopilotTransport {
   requests: Array<{ method: string; params: any; signal?: AbortSignal }> = []
   notifications: Array<{ method: string; params: any }> = []
   handlers = new Map<string, (params: unknown) => void>()
+  serverRequests = new Map<string, (params: unknown) => Promise<unknown>>()
   responder: (method: string, params: any, signal?: AbortSignal) => Promise<unknown> = async () => null
+  notifier: (method: string, params: unknown) => Promise<void> = async () => {}
   stopped = 0
   request(method: string, params: unknown, _timeoutMs?: number, signal?: AbortSignal) {
     this.requests.push({ method, params, signal })
     return this.responder(method, params, signal)
   }
-  async notify(method: string, params: unknown) { this.notifications.push({ method, params }) }
+  async notify(method: string, params: unknown) { this.notifications.push({ method, params }); await this.notifier(method, params) }
   onNotification(method: string, handler: (params: unknown) => void) {
     this.handlers.set(method, handler)
     return { dispose: () => this.handlers.delete(method) }
   }
   async stop() { this.stopped++ }
+  onRequest(method: string, handler: (params: unknown) => Promise<unknown>) {
+    this.serverRequests.set(method, handler)
+    return { dispose: () => this.serverRequests.delete(method) }
+  }
   emit(method: string, value: unknown) { this.handlers.get(method)?.(value) }
 }
 
@@ -50,6 +56,31 @@ test('device flow rejects unrecognized server commands and malformed codes', asy
   await assert.rejects(client.beginSignIn(), /invalid sign-in request/)
   assert.equal(transport.requests.some(({ method }) => method === 'workspace/executeCommand'), false)
   await client.close()
+})
+
+test('device flow waits for authorization and opens only the approved GitHub URL once', async t => {
+  const transport = new FixtureTransport()
+  let opens = 0, statusChecks = 0
+  const client = new CopilotLanguageClient(transport, undefined, async () => { opens++ })
+  t.after(() => client.close())
+  const show = transport.serverRequests.get('window/showDocument')!
+  const valid = { uri: 'https://github.com/login/device' }
+  assert.deepEqual(await show(valid), { success: false })
+  transport.responder = async method => {
+    if (method === 'signIn') return { userCode: 'ABCD-EFGH', command: { command: 'github.copilot.finishDeviceFlow', arguments: [] } }
+    if (method === 'workspace/executeCommand') {
+      assert.deepEqual(await show({ uri: 'https://example.invalid/login/device' }), { success: false })
+      assert.deepEqual(await show(valid), { success: true })
+      assert.deepEqual(await show(valid), { success: false })
+      return null
+    }
+    return { status: ++statusChecks === 1 ? 'NotSignedIn' : 'OK', user: 'fixture-user' }
+  }
+  await client.beginSignIn()
+  await assert.rejects(client.beginSignIn(), /already signing in/)
+  assert.deepEqual(await client.finishSignIn(), { status: 'OK', user: 'fixture-user' })
+  assert.equal(statusChecks, 2)
+  assert.equal(opens, 1)
 })
 
 test('completion synchronizes only the active document and reports show, partial and accepted events', async () => {
@@ -104,7 +135,9 @@ test('document edits are monotonic; switching files closes the old document and 
   await client.complete({ ...document, version: 2, text: document.text + '4' }, { line: 0, character: document.text.length + 1 }, 2)
   const other = { ...document, uri: 'file:///workspace/other.ts' }
   await client.complete(other, { line: 0, character: other.text.length }, 2)
-  assert.ok(transport.notifications.some(({ method, params }) => method === 'textDocument/didChange' && params.textDocument.version === 2))
+  const change = transport.notifications.find(({ method }) => method === 'textDocument/didChange')
+  assert.equal(change?.params.textDocument.version, 2)
+  assert.deepEqual(change?.params.contentChanges[0].range, { start: { line: 0, character: 0 }, end: at })
   assert.ok(transport.notifications.some(({ method, params }) => method === 'textDocument/didClose' && params.textDocument.uri === document.uri))
 
   let finish!: (value: unknown) => void, requestStarted!: () => void
@@ -117,6 +150,30 @@ test('document edits are monotonic; switching files closes the old document and 
   finish({ items: [item] })
   assert.deepEqual(await pending, [])
   await client.close()
+})
+
+test('closing during document synchronization discards the in-flight completion and closes the document', async t => {
+  const transport = new FixtureTransport()
+  const client = new CopilotLanguageClient(transport)
+  t.after(() => client.close())
+  let sent!: () => void, flushed!: () => void
+  const openSent = new Promise<void>(resolve => { sent = resolve })
+  const openFlushed = new Promise<void>(resolve => { flushed = resolve })
+  transport.notifier = async method => {
+    if (method !== 'textDocument/didOpen') return
+    sent()
+    await openFlushed
+  }
+  const pending = client.complete(document, at, 2)
+  await openSent
+  const close = client.closeDocument()
+  flushed()
+  assert.deepEqual(await pending, [])
+  await close
+  assert.deepEqual(transport.notifications.map(({ method }) => method), [
+    'textDocument/didOpen', 'textDocument/didFocus', 'textDocument/didClose',
+  ])
+  assert.equal(transport.requests.length, 0)
 })
 
 test('sign-out closes synchronized source and disposes status notifications', async () => {

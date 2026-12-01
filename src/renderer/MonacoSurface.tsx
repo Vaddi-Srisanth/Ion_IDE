@@ -161,12 +161,12 @@ export default function MonacoSurface({
   const sourceHiddenRef = useRef(sourceHidden);
   const copilotActiveRef = useRef(copilotActive);
   const copilotTabRef = useRef(tab);
-  const copilotMultiFileRef = useRef(settings.aiMultiFileContext);
+  const copilotMultiFileRef = useRef(settings.copilotProvider === 'custom' && settings.aiMultiFileContext);
   const activeFormat = useRef<AbortController | null>(null);
   sourceHiddenRef.current = sourceHidden;
   copilotActiveRef.current = copilotActive;
   copilotTabRef.current = tab;
-  copilotMultiFileRef.current = settings.aiMultiFileContext;
+  copilotMultiFileRef.current = settings.copilotProvider === 'custom' && settings.aiMultiFileContext;
   useEffect(() => {
     if (sourceHidden) activeFormat.current?.abort('view');
   }, [sourceHidden]);
@@ -227,33 +227,42 @@ export default function MonacoSurface({
     editorRef.current = instance;
     instance.updateOptions({ inlineSuggest: { enabled: copilotActiveRef.current } });
     type IonInlineCompletion = languages.InlineCompletion & { copilotId: string };
+    let completionSequence = 0;
     const copilotProvider: languages.InlineCompletionsProvider<languages.InlineCompletions<IonInlineCompletion>> = {
       async provideInlineCompletions(model, position, context, token) {
         const currentTab = copilotTabRef.current;
-        if (!copilotActiveRef.current || sourceHiddenRef.current || instance.getModel() !== model || !instance.hasTextFocus()
-          || !currentTab?.path || currentTab.viewer || currentTab.notebookMode || model.isDisposed()) return { items: [] };
+        const focused = [instance, secondaryRef.current].find(candidate => candidate?.hasTextFocus() && candidate.getModel() === model);
+        if (!copilotActiveRef.current || sourceHiddenRef.current || !focused || !currentTab?.path || currentTab.viewer
+          || currentTab.notebookMode || modelPool.get(currentTab.id) !== model || model.isDisposed()
+          || model.getValueLength() > 256 * 1024 || token.isCancellationRequested) return { items: [] };
+        const sequence = ++completionSequence;
+        const version = model.getVersionId();
         const requestId = crypto.randomUUID();
         const controller = new AbortController();
         const cancellation = token.onCancellationRequested(() => {
           controller.abort(); void window.ion.copilot.cancelCompletion(requestId).catch(() => {})
         });
         try {
-          // Opt-in multi-file context: other open file models, bounded here and
-          // secret-excluded + re-bounded in main before any provider request.
+          // Resolve related buffers through the open tabs. Monaco's model URIs are synthetic.
           const extraContext = copilotMultiFileRef.current
-            ? editor.getModels().filter(other => other !== model && !other.isDisposed() && other.uri.scheme === 'file')
-              .slice(0, 3).map(other => ({ uri: other.uri.toString(), languageId: other.getLanguageId(), text: other.getValue().slice(0, 8000) }))
+            ? documents.getSnapshot().tabs.flatMap(otherTab => {
+              if (otherTab.id === currentTab.id || !otherTab.path || otherTab.viewer || otherTab.notebookMode) return [];
+              const other = modelPool.get(otherTab.id);
+              if (!other || other === model || other.isDisposed()) return [];
+              return [{ uri: Uri.file(otherTab.path).toString(), languageId: other.getLanguageId() }];
+            }).slice(0, 3)
             : undefined;
           const result = await window.ion.copilot.complete(requestId, { uri: Uri.file(currentTab.path).toString(), languageId: model.getLanguageId(),
-            version: model.getVersionId(), text: model.getValue() }, { line: position.lineNumber - 1, character: position.column - 1 },
+            version, text: model.getValue() }, { line: position.lineNumber - 1, character: position.column - 1 },
           context.triggerKind === languages.InlineCompletionTriggerKind.Explicit ? 1 : 2, extraContext);
-          // Strict stale-completion protection: only surface a suggestion that still
-          // matches the exact model version it was computed against. Version-drift
-          // reconciliation would require proving the insertion range and surrounding
-          // context are unchanged, so until that proof exists we discard on any drift.
-          if (controller.signal.aborted || token.isCancellationRequested || instance.getModel() !== model
-            || model.isDisposed() || model.getVersionId() !== result[0]?.version) return { items: [] };
-          return { items: result.map(completion => ({
+          const latest = copilotTabRef.current;
+          const caret = focused.getPosition();
+          if (controller.signal.aborted || token.isCancellationRequested || sequence !== completionSequence
+            || !copilotActiveRef.current || sourceHiddenRef.current || latest?.id !== currentTab.id
+            || latest.epoch !== currentTab.epoch || latest.path !== currentTab.path
+            || !focused.hasTextFocus() || focused.getModel() !== model || model.isDisposed() || model.getVersionId() !== version
+            || caret?.lineNumber !== position.lineNumber || caret.column !== position.column) return { items: [] };
+          return { items: result.filter(completion => completion.version === version).map(completion => ({
             copilotId: completion.id,
             insertText: completion.text,
             range: { startLineNumber: completion.range.start.line + 1, startColumn: completion.range.start.character + 1,
@@ -550,8 +559,8 @@ export default function MonacoSurface({
   useEffect(() => clearEditorTheme, []);
   useEffect(() => { editorRef.current?.updateOptions({ inlineSuggest: { enabled: copilotActive } }) }, [copilotActive]);
   useLayoutEffect(() => {
-    void window.ion.copilot.closeDocument().catch(() => {});
-  }, [copilotActive, sourceHidden, tab?.id, tab?.path]);
+    if (copilotActive) return () => { void window.ion.copilot.closeDocument().catch(() => {}); };
+  }, [copilotActive, sourceHidden, tab?.id, tab?.path, tab?.epoch]);
 
   const { fontSize, lineNumbers, wordWrap, tabSize } = settings;
   useEffect(() => {

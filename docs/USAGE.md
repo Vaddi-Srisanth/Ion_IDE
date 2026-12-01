@@ -4,9 +4,9 @@ This guide follows the 0.9.5 source preview. See the [README](../README.md#downl
 
 ## First launch
 
-A new local profile opens with the offline Ion introduction. Press **Escape** or click **Skip Intro** to go to setup, or choose **Skip Setup** to go straight to Welcome. With reduced motion enabled, setup uses a static layout. **Get Started** opens the language starter picker. You can also open a folder or choose Free Coding, Learn, Projects, or Practice. Ion checks for the chosen language's installed tools when you press **Run**.
+A new 0.11.0 profile opens the static setup screen. **Get Started** opens the language starter picker. You can open a folder, choose a workspace, or use **Skip Setup** or **Escape** to go straight to Welcome. Ion checks for the chosen language’s installed tools when you press **Run**.
 
-To watch it again, choose **Preferences → Window → Replay Intro**. Replay returns to the current work. Opening a file through Finder or Windows Explorer takes precedence.
+Open **Preferences → Window → Replay Setup** to revisit the screen and return to your current work. The published 0.10.0 still uses the offline introduction and the **Replay Intro** label. Opening a file through Finder or Windows Explorer takes precedence over setup.
 
 ## macOS setup
 

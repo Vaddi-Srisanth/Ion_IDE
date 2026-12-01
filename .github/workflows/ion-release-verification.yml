@@ -54,6 +54,8 @@ jobs:
           fi
           test "$(node -p "require('node:os').userInfo().shell")" = /bin/zsh
       - run: npm run test:regression
+      - name: Verify the Project Lens overview and evidence boundaries
+        run: node scripts/test-project-lens.mjs --out performance-results/project-lens-native.json
       - name: Verify practical learning with actual local toolchains
         run: node scripts/test-practical-learning.mjs --require-toolchains --out performance-results/practical-learning.json
       - name: Verify configuration isolation and shutdown cleanup
@@ -87,11 +89,18 @@ jobs:
       - run: node scripts/verify-mac-release.mjs
       - name: Fetch and verify the previous public macOS installer
         run: |
-          image="$RUNNER_TEMP/Ion-IDE-0.9.9-mac-arm64.dmg"
-          curl --fail --location --silent --show-error 'https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.9.9/Ion-IDE-0.9.9-mac-arm64.dmg' --output "$image"
-          printf '%s  %s\n' 'febc133662f1fdcb56ad2e6c8ad794d5c8fd95e7feaf5ece0020874f1f55c9e4' "$image" | shasum -a 256 --check --status
+          previous=0.9.9
+          digest=febc133662f1fdcb56ad2e6c8ad794d5c8fd95e7feaf5ece0020874f1f55c9e4
+          if [ "$(node -p 'require("./package.json").version')" = "0.11.0" ]; then
+            previous=0.10.0
+            digest=9899ba338e5c140b8d925e41d5a34e0cf5392f15bd6fdc21856b671dfa9d05ed
+          fi
+          filename="Ion-IDE-$previous-mac-arm64.dmg"
+          image="$RUNNER_TEMP/$filename"
+          curl --fail --location --silent --show-error "https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v$previous/$filename" --output "$image"
+          printf '%s  %s\n' "$digest" "$image" | shasum -a 256 --check --status
           printf 'ION_PREVIOUS_MAC_DMG=%s\n' "$image" >> "$GITHUB_ENV"
-          printf 'ION_PREVIOUS_MAC_VERSION=0.9.9\n' >> "$GITHUB_ENV"
+          printf 'ION_PREVIOUS_MAC_VERSION=%s\n' "$previous" >> "$GITHUB_ENV"
       - name: Verify in-place upgrade from the public macOS release
         run: node scripts/test-mac-upgrade.mjs
       - run: node scripts/release-evidence.mjs record mac-arm64
@@ -321,6 +330,12 @@ jobs:
       - name: Verify practical learning with actual local toolchains
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
         run: node scripts/test-practical-learning.mjs --require-toolchains --out performance-results/practical-learning.json
+      - name: Verify offline Practice and Project Lens
+        if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
+        run: |
+          npm run test:practice
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/test-project-lens.mjs --out performance-results/project-lens-native.json
       - name: Verify offline onboarding
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
         run: |
@@ -443,14 +458,20 @@ jobs:
       - name: Fetch and verify the prior public Windows installer for upgrade
         shell: pwsh
         run: |
-          $setup = Join-Path $env:RUNNER_TEMP 'Ion-IDE-0.9.9-windows-x64-setup.exe'
-          Invoke-WebRequest 'https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.9.9/Ion-IDE-0.9.9-windows-x64-setup.exe' -OutFile $setup
-          $hash = (Get-FileHash -Algorithm SHA256 $setup).Hash
-          if ($hash -ne 'c13f0e6aa11c156278a1ac3ca3d5641487117e3fe4f8feed8f1e9bf3a5601ede') {
+          $previous = '0.9.9'
+          $digest = 'c13f0e6aa11c156278a1ac3ca3d5641487117e3fe4f8feed8f1e9bf3a5601ede'
+          if ((Get-Content package.json -Raw | ConvertFrom-Json).version -eq '0.11.0') {
+            $previous = '0.10.0'
+            $digest = 'ff86a1a5e826964e582139094cdba440ebc1f38fde2caa213260b9ea8dec2f8b'
+          }
+          $filename = "Ion-IDE-$previous-windows-x64-setup.exe"
+          $setup = Join-Path $env:RUNNER_TEMP $filename
+          Invoke-WebRequest "https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v$previous/$filename" -OutFile $setup
+          if ((Get-FileHash -Algorithm SHA256 $setup).Hash -ne $digest) {
             throw 'The previous public installer failed SHA-256 verification.'
           }
           "ION_PREVIOUS_WINDOWS_INSTALLER=$setup" >> $env:GITHUB_ENV
-          "ION_PREVIOUS_WINDOWS_VERSION=0.9.9" >> $env:GITHUB_ENV
+          "ION_PREVIOUS_WINDOWS_VERSION=$previous" >> $env:GITHUB_ENV
       - run: node scripts/test-windows-updater.mjs
       - run: npm run test:release:win
       - run: node scripts/release-evidence.mjs record windows-x64
@@ -512,13 +533,17 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: npm run build
       - run: node scripts/benchmark-windows.mjs --label candidate --terminal
-      - name: Matched 0.9.8 source control versus feature candidate
+      - name: Compare the previous production source with the candidate
         shell: pwsh
         run: |
           $baseline = Join-Path $env:RUNNER_TEMP 'ion-performance-baseline'
-          git fetch --no-tags origin a108a01bad53a6008761049c28a86e90bdd0374e
+          $baselineSha = 'a108a01bad53a6008761049c28a86e90bdd0374e'
+          if ((Get-Content package.json -Raw | ConvertFrom-Json).version -eq '0.11.0') {
+            $baselineSha = '5ffba4dbda2dcd97bd657de1ae58539f0ff5e18a'
+          }
+          git fetch --no-tags origin $baselineSha
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git worktree add --detach $baseline a108a01bad53a6008761049c28a86e90bdd0374e
+          git worktree add --detach $baseline $baselineSha
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location $baseline
           try {
@@ -532,7 +557,7 @@ jobs:
           $candidateSha = $env:GITHUB_SHA
           try {
             $env:GITHUB_SHA = (git -C $baseline rev-parse HEAD).Trim()
-            if ($LASTEXITCODE -ne 0 -or $env:GITHUB_SHA -ne 'a108a01bad53a6008761049c28a86e90bdd0374e') { throw 'Baseline identity mismatch.' }
+            if ($LASTEXITCODE -ne 0 -or $env:GITHUB_SHA -ne $baselineSha) { throw 'Baseline identity mismatch.' }
             node scripts/benchmark-windows.mjs --target (Join-Path $baseline 'dist') --label baseline --terminal --out performance-results/windows-baseline.json
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally { $env:GITHUB_SHA = $candidateSha }
@@ -584,10 +609,15 @@ jobs:
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm run build
-      - name: Build exact reviewed 0.9.8 source control with identical dependencies
+      - name: Build the pinned baseline source
         run: |
-          git fetch --depth=1 origin a108a01bad53a6008761049c28a86e90bdd0374e
-          git worktree add --detach "$RUNNER_TEMP/ion-baseline" a108a01bad53a6008761049c28a86e90bdd0374e
+          baseline_sha=a108a01bad53a6008761049c28a86e90bdd0374e
+          if [ "$(node -p 'require("./package.json").version')" = "0.11.0" ]; then
+            baseline_sha=5ffba4dbda2dcd97bd657de1ae58539f0ff5e18a
+          fi
+          git fetch --depth=1 origin "$baseline_sha"
+          git worktree add --detach "$RUNNER_TEMP/ion-baseline" "$baseline_sha"
+          test "$(git -C "$RUNNER_TEMP/ion-baseline" rev-parse HEAD)" = "$baseline_sha"
           cd "$RUNNER_TEMP/ion-baseline"
           npm ci
           node node_modules/electron/install.js

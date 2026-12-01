@@ -153,13 +153,11 @@ await withScratch('release-check', async (scratch) => {
     await page.getByRole('dialog', { name: 'Preferences' }).waitFor()
     await page.getByText(`Ion ${release.version}`, { exact: true }).waitFor()
     assert.equal(await page.getByRole('checkbox', { name: /Check for updates on launch/ }).isChecked(), false)
-    const reducedMotion = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
     await page.getByTestId('onboarding-replay').click()
-    if (reducedMotion) await page.getByRole('button', { name: 'Back to Ion' }).click()
-    else {
-      await page.getByTestId('onboarding-intro').waitFor()
-      await page.getByTestId('onboarding-skip-intro').click()
-    }
+    const setup = page.getByTestId('onboarding')
+    await setup.getByRole('button', { name: 'Back to Ion' }).waitFor()
+    assert.equal(await setup.locator('canvas').count(), 0, 'Packaged setup stays static.')
+    await setup.getByRole('button', { name: 'Back to Ion' }).click()
     await page.getByTestId('onboarding').waitFor({ state: 'detached' })
     console.log('PASS packaged offline introduction replays and dismisses.')
     await page.getByTestId('settings').click()

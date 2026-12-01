@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { getEventListeners } from 'node:events'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 import { LspProcess } from '../src/main/language-tools/lsp-process'
 
 test('LSP process host rejects relative executables', async () => {
@@ -115,4 +117,28 @@ test('LSP process host rejects an oversized response before buffering its body',
     await host.stop()
     await rm(scratch, { recursive: true, force: true })
   }
+})
+
+const partialResponseCheck = 'LSP process host exits after a truncated response'
+const partialResponseWorker = '--ion-lsp-partial-response-worker'
+test(partialResponseCheck, async () => {
+  if (process.argv[2] !== partialResponseWorker) {
+    // A worker that leaves a referenced timer behind must fail this check without hanging the suite.
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      `--test-name-pattern=^${partialResponseCheck}$`, __filename, partialResponseWorker,
+    ], { env: { ...process.env, NODE_TEST_CONTEXT: undefined }, timeout: 5_000, windowsHide: true })
+    assert.match(stdout, /Truncated response rejected and LSP stopped/)
+    return
+  }
+
+  const host = await LspProcess.start({ executable: process.execPath,
+    args: [join(process.cwd(), 'test/fixtures/fake-lsp.cjs')], cwd: process.cwd(), env: { ...process.env }, root: null },
+  new AbortController().signal)
+  try {
+    await assert.rejects(() => host.request('ion/partial', {}), /closed|disposed/i)
+    assert.equal(host.isClosed, true)
+  } finally {
+    await host.stop()
+  }
+  process.stdout.write('Truncated response rejected and LSP stopped\n')
 })

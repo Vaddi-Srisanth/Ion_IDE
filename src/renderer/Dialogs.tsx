@@ -16,21 +16,54 @@ import type { ProviderSettings } from '../shared/projects';
 /** Centralized custom-AI provider config (endpoint, model, key) + a cancellable connection test. */
 function AiProviderSettings() {
   const [provider, setProvider] = useState<ProviderSettings | null>(null);
+  const [loadError, setLoadError] = useState<string>();
   const [test, setTest] = useState<{ state: 'idle' | 'testing' | 'ok' | 'error'; message?: string }>({ state: 'idle' });
-  useEffect(() => { void window.ion.projects.provider().then(setProvider).catch(() => {}); }, []);
+  const request = useRef(0);
+  useEffect(() => {
+    let open = true;
+    void window.ion.projects.provider().then(
+      (value) => { if (open) setProvider(value); },
+      (reason) => { if (open) setLoadError(errorMessage(reason)); },
+    );
+    return () => {
+      open = false;
+      request.current++;
+      void window.ion.copilot.cancelTest().catch(() => {});
+    };
+  }, []);
   async function runTest() {
+    const pending = ++request.current;
     setTest({ state: 'testing' });
-    try { const result = await window.ion.copilot.testProvider(); setTest({ state: 'ok', message: `Connected — ${result.model} responded.` }); }
-    catch (reason) { setTest({ state: 'error', message: errorMessage(reason) }); }
+    try {
+      const result = await window.ion.copilot.testProvider();
+      if (request.current === pending) setTest({ state: 'ok', message: `Connected. ${result.model} responded.` });
+    } catch (reason) {
+      if (request.current === pending) setTest({ state: 'error', message: errorMessage(reason) });
+    }
   }
-  if (!provider) return <p className="setting-hint">Loading provider…</p>;
+  async function cancelTest() {
+    const pending = ++request.current;
+    setTest({ state: 'idle', message: 'Connection test cancelled.' });
+    try { await window.ion.copilot.cancelTest(); }
+    catch (reason) {
+      if (request.current === pending) setTest({ state: 'error', message: errorMessage(reason) });
+    }
+  }
+  if (loadError) return <p className="setting-hint" role="alert">{loadError}</p>;
+  if (!provider) return <p className="setting-hint" role="status">Loading provider…</p>;
   return <div className="ai-provider-config">
     <ProviderConfiguration provider={provider}
-      onConfigure={(update) => window.ion.projects.configure(update).then((next) => { setProvider(next); setTest({ state: 'idle' }); return next; })}
+      onConfigure={async (update) => {
+        const pending = ++request.current;
+        setTest({ state: 'idle' });
+        const next = await window.ion.projects.configure(update);
+        if (request.current === pending) setProvider(next);
+        return next;
+      }}
       onChange={setProvider}/>
     <div className="ai-test">
       {test.state === 'testing'
-        ? <button className="button" type="button" onClick={() => void window.ion.copilot.cancelTest()}>Cancel test</button>
+        ? <button className="button" type="button" onClick={() => void cancelTest()}>Cancel test</button>
         : <button className="button" type="button" disabled={!provider.hasKey || !provider.model} onClick={() => void runTest()} data-testid="ai-test">Test connection</button>}
       {test.message && <span className={`ai-test-msg ${test.state}`} role="status">{test.message}</span>}
     </div>
@@ -131,7 +164,7 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
         </div>
         <div className="setting">
           <div><b>Ion introduction</b><p>Replay the first-launch sequence.</p></div>
-          <button className="button" type="button" data-testid="onboarding-replay" onClick={onReplayIntro}>Replay Intro</button>
+          <button className="button" type="button" data-testid="onboarding-replay" onClick={onReplayIntro}>Replay Setup</button>
         </div>
       </div>
       <div className="settings-group appearance-settings">
@@ -237,7 +270,7 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
         </div>
         {settings.copilotProvider === 'custom' && <AiProviderSettings/>}
         {settings.copilotProvider === 'custom' && <label className="setting">
-          <span><b>Multi-file context</b><small>Send a few nearby open files to your provider for better suggestions. Off by default; files that look like secrets (.env, keys) are excluded and obvious secrets are redacted.</small></span>
+          <span><b>Multi-file context</b><small>Include bounded saved excerpts from eligible open files in the same workspace folder. Off by default. Re-enable completions after changing this setting.</small></span>
           <input type="checkbox" checked={settings.aiMultiFileContext} data-testid="ai-multifile"
             onChange={(event) => onChange({ aiMultiFileContext: event.target.checked })}/>
         </label>}

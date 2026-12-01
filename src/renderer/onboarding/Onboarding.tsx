@@ -6,7 +6,8 @@ import './onboarding.css';
 const routes: { id: WorkspaceMode; title: string; detail: string; icon: IconName }[] = [
   { id: 'free', title: 'Code', detail: 'An open editor for whatever you’re building.', icon: 'code' },
   { id: 'projects', title: 'Project Lens', detail: 'See what your project is about at a glance.', icon: 'map' },
-  { id: 'practice', title: 'LeetCode', detail: 'Solve, run, and submit — right inside Ion.', icon: 'flask' },
+  { id: 'learn', title: 'Learn a Language', detail: 'Explore lessons and exercises offline.', icon: 'book' },
+  { id: 'practice', title: 'Practice Coding', detail: 'Solve local challenges and revisit saved attempts.', icon: 'flask' },
 ];
 
 interface OnboardingProps {
@@ -36,7 +37,7 @@ export function Onboarding({ replay, error, onClose, onStart, onOpenFolder, onWo
       <div className="onboarding-banner">
         <div className="onboarding-index"><span className="signal"/> ION IDE <span>///</span> {replay ? 'INTRO' : 'FIRST LAUNCH'}</div>
         <div className="onboarding-mark"><Icon name="logo" size={54}/></div>
-        <h1>Write code.<br/>Understand errors.<br/><em>Ship faster.</em></h1>
+        <h1>Write code.<br/>Understand errors.<br/><em>Learn offline.</em></h1>
         {!replay && <p>Choose a starter, make it yours, then press Run. Ion checks for the local compiler or runtime when you run it.</p>}
         <div className="onboarding-actions">
           {replay
@@ -54,7 +55,7 @@ export function Onboarding({ replay, error, onClose, onStart, onOpenFolder, onWo
         {error && <p className="onboarding-error" role="alert">{error}</p>}
       </div>
       {!replay && <section className="onboarding-routes" aria-label="Choose a workspace">
-        <div className="onboarding-index">CHOOSE A WORKSPACE <span>01—03</span></div>
+        <div className="onboarding-index">CHOOSE A WORKSPACE</div>
         {routes.map((route) => <button key={route.id} type="button" data-testid={`onboarding-${route.id}`}
           onClick={() => onWorkspace(route.id)}>
           <span className="onboarding-route-icon"><Icon name={route.icon} size={18}/></span>

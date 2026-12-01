@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { artifact, atPath, close, createProject, editorShows, launch, stubDialogs, withScratch } from './desktop-harness.mjs'
 import { observeInspectorShutdown } from './inspector-shutdown-observer.mjs'
@@ -29,7 +28,6 @@ const screenshots = values.screenshots ? 'performance-results/master-onboarding/
 if (screenshots) await mkdir(screenshots, { recursive: true })
 const intro = (page) => page.getByTestId('onboarding-intro')
 const onboarding = (page) => page.getByTestId('onboarding')
-const skipIntro = (page) => page.getByTestId('onboarding-skip-intro')
 const skipSetup = (page) => page.getByTestId('onboarding-skip-setup')
 const workspace = (page) => page.getByTestId('workspace')
 
@@ -50,8 +48,7 @@ async function withProfile(scratch, name, check, options = {}) {
     assert.deepEqual(session.errors, [], 'Onboarding produced no uncaught renderer errors.')
   } catch (error) {
     failure = error
-    // Preserve the observed state when a transient introduction assertion
-    // fails; do not retry or extend its deadline to hide a missed phase.
+    // Preserve UI and shutdown evidence if a first-run assertion fails.
     const ui = await session.page.evaluate(() => ({
       introPresent: !!document.querySelector('[data-testid="onboarding-intro"]'),
       setupPresent: !!document.querySelector('[data-testid="onboarding-start"]'),
@@ -98,11 +95,17 @@ async function expectNoPlaybackAssets(page) {
   assert.deepEqual(await playbackAssets(page), [], 'This launch must not request cinematic code or styles.')
 }
 
-async function expectReducedSetup(page) {
-  assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true)
+async function expectStaticSetup(page) {
+  await onboarding(page).getByTestId('onboarding-start').waitFor()
   await skipSetup(page).waitFor()
   assert.equal(await intro(page).count(), 0)
+  assert.equal(await onboarding(page).locator('canvas').count(), 0)
   await expectNoPlaybackAssets(page)
+}
+
+async function expectReducedSetup(page) {
+  assert.equal(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), true)
+  await expectStaticSetup(page)
 }
 
 async function replay(page) {
@@ -144,9 +147,7 @@ require(${JSON.stringify(entry)});
   // stress workload, never a retry or a production performance sample.
   for (let cycle = 0; cycle < shutdownCycles; cycle++) {
     await withProfile(scratch, `shutdown-${cycle}`, async ({ app, page }) => {
-      await intro(page).waitFor()
-      await skipIntro(page).click()
-      await intro(page).waitFor({ state: 'detached' })
+      await expectStaticSetup(page)
       await skipSetup(page).click()
       await onboarding(page).waitFor({ state: 'detached' })
       await stubDialogs(app, { file: project.program })
@@ -156,13 +157,9 @@ require(${JSON.stringify(entry)});
   }
 
   await withProfile(scratch, 'skip', async ({ page }) => {
-    await intro(page).waitFor()
-    assert.ok((await playbackAssets(page)).length > 0, 'The cinematic module or stylesheet must be observable during playback.')
-    await skipIntro(page).waitFor()
+    await expectStaticSetup(page)
+    assert.equal(await page.getByTestId('onboarding-start').evaluate(element => element === document.activeElement), true)
     await page.keyboard.press('Escape')
-    await intro(page).waitFor({ state: 'detached' })
-    await page.getByTestId('onboarding-start').waitFor()
-    await skipSetup(page).click()
     await onboarding(page).waitFor({ state: 'detached' })
     assert.equal(await page.getByTestId('welcome').getByTestId('new-file').isVisible(), true)
   })
@@ -173,7 +170,7 @@ require(${JSON.stringify(entry)});
     await page.getByTestId('welcome').getByTestId('open-file').click()
     await (await editorShows(page, 'ION-DESKTOP-RUN-OK')).dispose()
   })
-  console.log('PASS first launch, Escape skips playback, and Skip Setup persists across relaunch without loading cinematic assets')
+  console.log('PASS static first launch has initial keyboard focus, and Escape dismissal persists across relaunch')
 
   const legacy = join(scratch, 'legacy')
   const preferences = join(legacy, 'preferences.json')
@@ -189,26 +186,15 @@ require(${JSON.stringify(entry)});
   })
   console.log('PASS an existing profile opens directly to Welcome with its old preferences and no cinematic assets')
 
-  await withProfile(scratch, 'full-playback', async ({ app, page }) => {
-    await intro(page).waitFor()
-    const started = performance.now()
-    if (screenshots) {
-      for (const [offset, frame] of [[1300, 'sun'], [3090, 'blue'], [4750, 'atom'], [7180, 'logo']]) {
-        await delay(Math.max(0, offset - (performance.now() - started)))
-        await capture(page, frame)
-      }
-    }
-    await page.getByTestId('onboarding-start').waitFor({ timeout: 12_000 })
-    const seconds = (performance.now() - started) / 1000
-    assert.ok(seconds >= 5.5 && seconds <= 10, `The natural intro duration was ${seconds.toFixed(2)} seconds.`)
-    await intro(page).waitFor({ state: 'detached' })
+  await withProfile(scratch, 'open-folder', async ({ app, page }) => {
+    await expectStaticSetup(page)
     await capture(page, 'setup')
     await stubDialogs(app, { folder: project.directory })
     await page.getByTestId('onboarding-open-folder').click()
     await workspace(page).waitFor()
     await atPath(page, 'explorer-entry', project.program).waitFor()
     assert.equal(await onboarding(page).count(), 0)
-    console.log(`PASS cinematic finishes automatically after ${seconds.toFixed(2)} seconds and Open Existing Folder opens the real workspace`)
+    console.log('PASS static setup opens an existing workspace.')
   })
 
   const routes = [
@@ -262,7 +248,8 @@ require(${JSON.stringify(entry)});
     await replay(page)
     const backToIon = onboarding(page).getByRole('button', { name: 'Back to Ion' })
     await backToIon.waitFor()
-    assert.equal(await intro(page).count(), 0)
+    assert.equal(await backToIon.evaluate(element => element === document.activeElement), true)
+    assert.equal(await onboarding(page).locator('canvas').count(), 0)
     await expectNoPlaybackAssets(page)
     await capture(page, 'reduced-motion-replay')
     await backToIon.click()
@@ -270,56 +257,23 @@ require(${JSON.stringify(entry)});
 
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await replay(page)
-    await intro(page).waitFor()
-    await skipIntro(page).click()
+    await backToIon.waitFor()
+    assert.equal(await intro(page).count(), 0)
+    assert.equal(await onboarding(page).locator('canvas').count(), 0)
+    await expectNoPlaybackAssets(page)
+    await page.keyboard.press('Escape')
     await onboarding(page).waitFor({ state: 'detached' })
 
-    await replay(page)
-    await intro(page).waitFor()
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await intro(page).waitFor({ state: 'detached' })
-    await backToIon.click()
-    await onboarding(page).waitFor({ state: 'detached' })
     await atPath(page, 'tab', saved).waitFor()
     await (await editorShows(page, 'ION-FIRST-RUN>')).dispose()
     await expectTerminalText(page, 'ION-FIRST-ANSWER:hello')
     assert.equal(await readFile(saved, 'utf8'), program)
-    console.log('PASS Preferences replay honors reduced motion, skips on click, and preserves editor and Run Console state')
-
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    const canvasFailure = await page.evaluateHandle(() => {
-      const original = HTMLCanvasElement.prototype.getContext
-      let attempted = false
-      HTMLCanvasElement.prototype.getContext = function (...args) {
-        if (args[0] === '2d' && this.closest('[data-testid="onboarding-intro"]')) {
-          attempted = true
-          return null
-        }
-        return Reflect.apply(original, this, args)
-      }
-      return {
-        attempted: () => attempted,
-        restore: () => { HTMLCanvasElement.prototype.getContext = original },
-      }
-    })
-    try {
-      await replay(page)
-      await (await page.waitForFunction((failure) => failure.attempted(), canvasFailure)).dispose()
-      await onboarding(page).waitFor({ state: 'detached' })
-      await atPath(page, 'tab', saved).waitFor()
-      await (await editorShows(page, 'ION-FIRST-RUN>')).dispose()
-      await expectTerminalText(page, 'ION-FIRST-ANSWER:hello')
-      assert.equal(await readFile(saved, 'utf8'), program)
-    } finally {
-      await canvasFailure.evaluate((failure) => failure.restore()).catch(() => {})
-      await canvasFailure.dispose()
-    }
-    console.log('PASS unavailable cinematic canvas falls back to the same editor tab and Run Console output')
+    console.log('PASS setup replay preserves the editor and Run Console with both motion preferences.')
   }, { build: reducedTarget })
 
   if (process.platform === 'darwin') {
     await withProfile(scratch, 'native-open-live', async ({ app, page }) => {
-      await intro(page).waitFor()
+      await expectStaticSetup(page)
       await app.evaluate(({ app }, path) => app.emit('open-file', { preventDefault() {} }, path), project.program)
       await onboarding(page).waitFor({ state: 'detached' })
       await atPath(page, 'tab', project.program).waitFor()

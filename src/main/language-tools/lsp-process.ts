@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { isAbsolute } from 'node:path'
 import { Transform } from 'node:stream'
 import { pathToFileURL } from 'node:url'
-import { CancellationTokenSource, createMessageConnection, type MessageConnection } from 'vscode-jsonrpc/node'
+import { CancellationTokenSource, createMessageConnection, StreamMessageReader, StreamMessageWriter, type MessageConnection } from 'vscode-jsonrpc/node'
 import { stopWindowsProcessTree } from '../windows-process'
 
 const requestDeadlineMs = 8_000
@@ -91,7 +91,11 @@ export class LspProcess {
       else callback()
     } })
     child.stdout.pipe(this.guardedOutput)
-    this.connection = createMessageConnection(this.guardedOutput, child.stdin)
+    const reader = new StreamMessageReader(this.guardedOutput)
+    // The partial-message diagnostic timer can outlive a closed stream.
+    // Ion already bounds request lifetimes and does not use this diagnostic.
+    reader.partialMessageTimeout = 0
+    this.connection = createMessageConnection(reader, new StreamMessageWriter(child.stdin))
     this.exited = new Promise(resolve => child.once('exit', () => { this.emit('process-exit'); resolve() }))
     child.stderr.on('data', (chunk: Buffer) => { this.stderrBytes = Math.min(stderrLimit, this.stderrBytes + chunk.byteLength) })
     child.once('error', () => this.abort())
@@ -182,6 +186,10 @@ export class LspProcess {
     return this.connection.onNotification(method, handler)
   }
 
+  onRequest(method: string, handler: (params: unknown) => Promise<unknown>) {
+    return this.connection.onRequest(method, handler)
+  }
+
   notify(method: string, params: unknown): Promise<void> {
     if (this.stopped) return Promise.reject(new Error('The language server has stopped.'))
     return this.connection.sendNotification(method, params)
@@ -192,11 +200,10 @@ export class LspProcess {
     timeoutMessage = 'Language server request timed out.',
   ): Promise<unknown> {
     if (this.stopped) throw new Error('The language server has stopped.')
+    signal?.throwIfAborted()
     let timer: ReturnType<typeof setTimeout> | undefined
     const cancellation = new CancellationTokenSource()
-    const abort = () => cancellation.cancel()
-    signal?.addEventListener('abort', abort, { once: true })
-    if (signal?.aborted) cancellation.cancel()
+    let onAbort: (() => void) | undefined
     const lifecycle = this.lifecycle.signal
     let onClose: (() => void) | undefined
     const traceDefinition = method === 'textDocument/definition'
@@ -204,6 +211,14 @@ export class LspProcess {
     try {
       const response = await Promise.race([
         this.connection.sendRequest(method, params, cancellation.token),
+        new Promise<never>((_resolve, reject) => {
+          onAbort = () => {
+            cancellation.cancel()
+            reject(signal?.reason ?? new Error('The language server request was cancelled.'))
+          }
+          if (signal?.aborted) onAbort()
+          else signal?.addEventListener('abort', onAbort, { once: true })
+        }),
         new Promise<never>((_resolve, reject) => {
           onClose = () => reject(new Error('The language server connection closed.'))
           if (lifecycle.aborted) onClose()
@@ -220,7 +235,7 @@ export class LspProcess {
       return response
     } finally {
       clearTimeout(timer)
-      signal?.removeEventListener('abort', abort)
+      if (onAbort) signal?.removeEventListener('abort', onAbort)
       if (onClose) lifecycle.removeEventListener('abort', onClose)
       cancellation.dispose()
     }

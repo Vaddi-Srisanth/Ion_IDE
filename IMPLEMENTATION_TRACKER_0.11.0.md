@@ -1,5 +1,7 @@
 # Ion IDE 0.11.0 — Implementation Tracker
 
+The entries below record the initial implementation through `570264e`. See the [independent qualification report](docs/releases/0.11.0-qualification.md) for current results and release disposition.
+
 Status taxonomy:
 - **Implemented** — code written, `tsc` + production build green.
 - **Tested** — covered by automated tests or reproducible non-account manual checks.

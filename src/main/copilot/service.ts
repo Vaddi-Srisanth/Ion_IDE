@@ -11,6 +11,7 @@ export interface CopilotServiceOptions {
   workspaceRoots?: readonly string[]
   applicationVersion: string
   onStatus?(status: CopilotStatus): void
+  openDeviceLogin?(): Promise<void>
   start?: typeof LspProcess.start
 }
 
@@ -48,6 +49,7 @@ export async function startCopilotService(options: CopilotServiceOptions, signal
   const server = await (options.start ?? LspProcess.start)({
     executable: options.executable, args: ['--stdio'], cwd: scratch, env: environment, root,
     capabilities: { general: { positionEncodings: ['utf-16'] },
+      ...(options.openDeviceLogin && { window: { showDocument: { support: true } } }),
       textDocument: { inlineCompletion: { dynamicRegistration: false } } },
     initializationOptions: {
       editorInfo: { name: 'Ion IDE', version: options.applicationVersion },
@@ -64,7 +66,7 @@ export async function startCopilotService(options: CopilotServiceOptions, signal
     await server.stop()
     throw new Error('The installed GitHub Copilot server does not advertise incremental document sync and inline completion.')
   }
-  const client = new CopilotLanguageClient(server, options.onStatus)
+  const client = new CopilotLanguageClient(server, options.onStatus, options.openDeviceLogin)
   return {
     client,
     version: server.version,

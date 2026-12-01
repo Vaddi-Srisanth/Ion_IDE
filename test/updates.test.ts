@@ -10,10 +10,10 @@ import { GitHubUpdates } from '../src/main/updates'
 const installer = Buffer.from('fixture installer')
 const mac = 'Ion-IDE-0.10.0-mac-arm64.dmg'
 const windows = 'Ion-IDE-0.10.0-windows-x64-setup.exe'
-const asset = (name: string) => ({
-  name, state: 'uploaded', size: installer.length,
+const asset = (name: string, content = installer) => ({
+  name, state: 'uploaded', size: content.length,
   browser_download_url: `https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/${name}`,
-  digest: 'sha256:' + createHash('sha256').update(installer).digest('hex'),
+  digest: 'sha256:' + createHash('sha256').update(content).digest('hex'),
 })
 const release = (assets = [asset(mac), asset(windows)]) => ({ tag_name: 'v0.10.0', draft: false, prerelease: false, assets })
 
@@ -74,6 +74,61 @@ test('downloads publish only a complete SHA-256-verified GitHub installer', asyn
   } else if (process.platform === 'win32') {
     assert.match(await readFile(`${downloaded.path}:Zone.Identifier`, 'utf8'), /ZoneId=3/)
   }
+})
+
+test('a checked reissue revokes the previously verified same-name installer and its offline receipt', async (t) => {
+  const destination = await mkdtemp(join(tmpdir(), 'ion-update-reissue-test-'))
+  t.after(() => rm(destination, { recursive: true, force: true }))
+  let content = installer
+  const fetcher: typeof fetch = async (input) => new URL(String(input)).hostname === 'api.github.com'
+    ? Response.json(release([asset(windows, content)]))
+    : new Response(content)
+  const updater = new GitHubUpdates('0.9.9', 'win32', 'x64', fetcher)
+  await updater.check()
+  const first = await updater.download(destination, true)
+  assert.equal(updater.ready().path, first.path)
+  assert.deepEqual(await readFile(first.path), installer)
+
+  content = Buffer.alloc(installer.length, 88)
+  const refreshed = await updater.check()
+  assert.equal(refreshed.state, 'available')
+  assert.equal(refreshed.state === 'available' && refreshed.ready, undefined)
+  assert.throws(() => updater.ready(), /Download and verify/)
+  const offline = new GitHubUpdates('0.9.9', 'win32', 'x64', async () => { throw new Error('offline') })
+  await offline.restore(destination)
+  assert.throws(() => offline.ready(), /Download and verify/)
+  await assert.rejects(readFile(first.path), { code: 'ENOENT' })
+  const second = await updater.download(destination, true)
+  assert.notEqual(second.path, first.path)
+  assert.deepEqual(await readFile(second.path), content)
+  assert.equal(updater.ready().path, second.path)
+})
+
+test('a newer asset observed mid-download prevents publishing the old payload', async (t) => {
+  const destination = await mkdtemp(join(tmpdir(), 'ion-update-refresh-test-'))
+  t.after(() => rm(destination, { recursive: true, force: true }))
+  let metadataContent = installer
+  let begin!: () => void
+  const began = new Promise<void>(resolve => { begin = resolve })
+  let finish!: () => void
+  const permitted = new Promise<void>(resolve => { finish = resolve })
+  const fetcher: typeof fetch = async (input) => {
+    if (new URL(String(input)).hostname === 'api.github.com') return Response.json(release([asset(windows, metadataContent)]))
+    begin()
+    await permitted
+    return new Response(installer)
+  }
+  const updater = new GitHubUpdates('0.9.9', 'win32', 'x64', fetcher)
+  await updater.check()
+  const downloading = assert.rejects(updater.download(destination, true), /release changed/i)
+  await began
+  try {
+    metadataContent = Buffer.alloc(installer.length, 89)
+    await updater.check()
+  } finally { finish() }
+  await downloading
+  assert.throws(() => updater.ready(), /Download and verify/)
+  assert.deepEqual(await readdir(destination), [])
 })
 
 test('cancelling a download clears its staging directory', async (t) => {

@@ -16,7 +16,7 @@ const { values } = parseArgs({ options: {
   out: { type: 'string', default: 'performance-results/master-onboarding/onboarding.json' },
 } })
 assert.equal(process.platform, 'darwin', 'This benchmark uses native macOS process accounting.')
-assert.ok(values.baseline, 'Pass the preserved pre-onboarding production dist with --baseline.')
+assert.ok(values.baseline, 'Pass a preserved production dist with --baseline.')
 const trials = Number(values.trials)
 assert.ok(Number.isInteger(trials) && trials > 0 && trials <= 10, 'Run 1–10 trials per build.')
 const builds = await Promise.all([values.baseline, values.target].map(artifact))
@@ -150,7 +150,7 @@ function offline(session) {
   assert.deepEqual(session.errors, [], 'The renderer reported an unexpected error.')
 }
 
-async function sampleTrial(target, profile, probe, candidate) {
+async function sampleTrial(target, profile, probe, firstRunKind) {
   const legacy = await launch(target, profile + '-existing')
   const result = { seededWelcomeMs: legacy.startupMs }
   try {
@@ -173,7 +173,7 @@ async function sampleTrial(target, profile, probe, candidate) {
   result.welcomeMountedMs = fresh.startupMs
   try {
     await page.context().setOffline(true)
-    if (candidate) {
+    if (firstRunKind === 'cinematic') {
       await intro(page).waitFor()
       const visible = performance.now()
       result.introVisibleMs = visible - started
@@ -205,8 +205,19 @@ async function sampleTrial(target, profile, probe, candidate) {
     } else {
       const cdp = await page.context().newCDPSession(page)
       try {
+        const staticSetup = firstRunKind === 'static' ? page.getByTestId('onboarding-skip-setup') : null
+        if (staticSetup) {
+          await page.getByTestId('onboarding-start').waitFor()
+          result.setupReadyMs = performance.now() - started
+          assert.equal(await page.getByTestId('onboarding').locator('canvas').count(), 0)
+          assert.equal((await introResources(page)).some(path => path.includes('/CinematicIntro-')), false)
+        }
         result.firstRun = await sampleWindow(fresh, probe, cdp, 4)
-        await sleep(settleMs + 1250)
+        if (staticSetup) {
+          await staticSetup.click()
+          await page.getByTestId('onboarding').waitFor({ state: 'detached' })
+        }
+        await sleep(settleMs)
         result.afterDismissal = await sampleWindow(fresh, probe, cdp, 2)
       } finally {
         await cdp.detach()
@@ -357,11 +368,16 @@ async function cleanupTrial(target, profile, probe) {
 }
 
 const [baseline, candidate] = await Promise.all(builds.map(payload))
-assert.deepEqual(baseline.onboardingAssets, [], 'The preserved baseline should predate the cinematic.')
-assert.ok(candidate.onboardingAssets.some(({ name }) => name.startsWith('CinematicIntro-')), 'Expected lazy production assets.')
+function firstRunKind(build) {
+  if (build.onboardingAssets.some(({ name }) => name.startsWith('CinematicIntro-'))) return 'cinematic'
+  return build.onboardingAssets.length ? 'static' : 'welcome'
+}
+const firstRunKinds = [baseline, candidate].map(firstRunKind)
+assert.ok(!values.cleanup || firstRunKinds[1] === 'cinematic',
+  'The historical cinematic callback-cleanup workload requires a cinematic candidate.')
 const output = resolve(values.out)
 const report = {
-  schemaVersion: 1, timestamp: new Date().toISOString(), trials, baseline, candidate,
+  schemaVersion: 1, timestamp: new Date().toISOString(), trials, baseline, candidate, firstRunKinds,
   host: {
     macOS: await system('/usr/bin/sw_vers'), arch: arch(), processor: cpus()[0]?.model, ramBytes: totalmem(),
     power: (await system('/usr/bin/pmset', '-g', 'batt')).split('\n')[0],
@@ -371,7 +387,7 @@ const report = {
   method: {
     launch: 'Interleaved production dist builds with disposable profiles and intact OS caches. Startup ends at the Welcome DOM marker, intro visibility or the setup marker as labeled.',
     seeded: 'First launch of a separate disposable profile with ordinary settings already present. Learn click to pane visible after a 1.2 s settle.',
-    firstRun: 'Baseline idle Welcome versus candidate playing the intro. Up to five tree samples spaced by 1.6 s sleeps plus sampling overhead. Sampling stops when playback ends.',
+    firstRun: 'Each build shows its real first-run state (Welcome, static setup, or cinematic). Up to five tree samples spaced by 1.6 s sleeps plus sampling overhead. Cinematic sampling stops when playback ends.',
     afterDismissal: 'Three samples after a 1.2 s settle after dismissal or a comparable baseline Welcome delay.',
     warmWelcome: 'Launch the same profile again after a clean exit. Three samples after a 1.2 s settle.',
     memory: 'Sum of whole-process RSS (which may count shared pages multiple times), and separate macOS phys_footprint charges. V8 heap measured by CDP without forced GC.',
@@ -388,7 +404,7 @@ await withScratch('onboarding-benchmark', async (scratch) => {
   for (let trial = 1; trial <= trials; trial++) {
     for (const index of trial % 2 ? [0, 1] : [1, 0]) {
       const label = index ? 'candidate' : 'baseline'
-      report.samples[label].push(await sampleTrial(builds[index], join(scratch, `${label}-${trial}`), probe, index === 1))
+      report.samples[label].push(await sampleTrial(builds[index], join(scratch, `${label}-${trial}`), probe, firstRunKinds[index]))
       await writeFile(output, JSON.stringify(report, null, 2) + '\n')
       console.log('Recorded', label, trial)
     }

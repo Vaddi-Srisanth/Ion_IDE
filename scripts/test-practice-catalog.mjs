@@ -32,6 +32,7 @@ const replaceSource = async (page, content) => {
 }
 async function openPractice(page) {
   await page.context().setOffline(true)
+  assert.equal(await page.evaluate(() => 'leetcode' in window.ion), false, 'Practice must not expose authenticated LeetCode operations.')
   await page.getByTestId('workspace-practice').click()
   await page.getByTestId('practice-language').waitFor()
 }

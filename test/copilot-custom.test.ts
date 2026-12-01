@@ -77,6 +77,11 @@ test('multi-file context excludes secret-looking files and redacts secret lines'
   const config = prepared.find(file => file.path.includes('config.py'))!
   assert.equal(config.text.includes('hunter2'), false)
   assert.equal(config.text.includes('x = 1'), true)
+  const [unicode] = prepareCustomContext([
+    { uri: 'file:///work/unicode.py', languageId: 'python', text: 'x' + '🌱'.repeat(1300) },
+  ], doc.uri)
+  assert.equal(Buffer.byteLength(unicode.text), 4093)
+  assert.ok(!unicode.text.includes('\uFFFD'))
 })
 
 test('multi-file context reaches the request body only when supplied', async () => {
@@ -96,11 +101,34 @@ test('provider connection test reports success and readable auth failures', asyn
   const dir = await mkdtemp(join(tmpdir(), 'ion-custom-'))
   try {
     const vault = await makeVault(dir)
-    const ok = (async () => new Response('{}', { status: 200 })) as typeof fetch
+    const ok = (async () => reply('ready')) as typeof fetch
     assert.deepEqual(await testCustomProvider(vault, new AbortController().signal, ok), { ok: true, model: 'fixture-model' })
+    const unrelated = (async () => new Response('{}', { status: 200 })) as typeof fetch
+    await assert.rejects(testCustomProvider(vault, new AbortController().signal, unrelated), /valid chat completion/)
     const unauthorized = (async () => new Response('', { status: 401 })) as typeof fetch
     await assert.rejects(testCustomProvider(vault, new AbortController().signal, unauthorized), /rejected the API key/)
     const missing = (async () => new Response('', { status: 404 })) as typeof fetch
     await assert.rejects(testCustomProvider(vault, new AbortController().signal, missing), /endpoint or model/)
   } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('changing the configured provider invalidates an approved completion before it can send', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ion-custom-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const vault = await makeVault(dir)
+  const { fingerprint } = await vault.reviewedIdentity()
+  await vault.update({ endpoint: 'https://other.invalid/v1', model: 'fixture-model', apiKey: key })
+  let sent = 0
+  const fetchStub = (async () => { sent++; return reply('ok') }) as typeof fetch
+  await assert.rejects(requestCustomCompletion(vault, doc, at, new AbortController().signal, fetchStub, [], fingerprint), /provider changed/i)
+  assert.equal(sent, 0)
+})
+
+test('provider completion discards a response that arrives after cancellation', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'ion-custom-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const vault = await makeVault(dir)
+  const controller = new AbortController()
+  const fetchStub = (async () => { controller.abort(); return reply('old') }) as typeof fetch
+  assert.deepEqual(await requestCustomCompletion(vault, doc, at, controller.signal, fetchStub), [])
 })
