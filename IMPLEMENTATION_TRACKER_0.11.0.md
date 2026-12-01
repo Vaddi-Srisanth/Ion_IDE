@@ -87,10 +87,16 @@ Environment: **UTM.app present** but no configured Windows VM / `utmctl` on PATH
 - **Optional services (Lens/LeetCode/AI) on vs off**: lazy-loaded — idle RSS above reflects them **not** loaded; they load only on first open. Installer sizes: N/A until packaged (not authorized).
 
 ## 6. Verification
-- [ ] Functional/security/regression tests per workstream; macOS ARM64 + Windows x64.
-- [ ] Synthetic providers + mocked LeetCode for reproducible automation.
-- [ ] Ask the user only for genuine account auth.
-- [ ] Never claim "works" from compilation alone.
+- [x] **Full reproducible suite (macOS ARM64):** `npm test` → **677 tests, 644 pass, 0 fail, 33 skipped** (skips = native-Windows-only, run on CI). New units: `copilot-custom` (6), `leetcode-client` (5), `leetcode-ai` (2), `update-zip` (5); existing `copilot-*`, `updates`, `update-install` all green.
+- [x] Synthetic providers + mocked LeetCode used throughout (injectable `fetch` / stub session) — reproducible, no network/accounts.
+- [x] Nothing claimed "works" from compilation alone: the C++ swap and all account/platform features are marked unverified.
+- [ ] **Windows x64**: pending the `windows-updater-verification.yml` CI run (needs branch push authorization) — compiles the updater + runs the 33 Windows-only tests + full regression.
+
+### Account-dependent verification — ONE session for the user
+Run these together once (needs real credentials; I cannot do them):
+1. **GitHub Copilot** — Settings → AI provider = GitHub Copilot; command palette → Enable Copilot (downloads ~120 MB runtime, macOS arm64 / win x64 only); Sign in (device code shows, auto-completes on authorize); type and confirm inline suggestions; Sign out.
+2. **Custom AI provider** — Settings → AI provider = Custom; set base URL + model + API key; **Test connection** (expect "Connected — <model> responded"); enable completions from the status bar; type and confirm suggestions; optionally enable Multi-file context and confirm nothing from `.env`/key files is sent (check provider logs).
+3. **LeetCode** — open LeetCode pane → Sign in (own account); browse/search; open a problem; Run (expect runtime/memory/testcases); Submit (expect verdict); AI help (Hint/Explain/Complexity/Debug); Sign out (confirm session cleared). *(Blocked on the permission question above.)*
 
 ## Stage 3 — remaining improvements (this session)
 - [x] **Multi-file AI context isolation** — workspace boundary now enforced in **main** (`copilot-complete`): only files that resolve inside an open workspace root are sent (≤5), then bounded + secret-excluded in the provider. Consent dialog updated to disclose multi-file sending. Off by default.
