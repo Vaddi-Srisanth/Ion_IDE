@@ -20,7 +20,8 @@ Updated continuously. Status legend: ✅ done+verified · 🔶 in progress · �
 
 | Commit | Date | Summary | Verification |
 | --- | --- | --- | --- |
-| _pending_ | 2026-12-04 | Phase 1b: relocate run-samples engine → `run-console/sample-runner.ts`, decoupled from practice | typecheck clean; 9/9 engine tests pass |
+| _pending_ | 2026-12-04 | Migration review fixes: SHA-256 content verify + deterministic resume + fault-injection tests | typecheck clean; 9/9 migration tests (all interrupt stages) |
+| `27904c8` | 2026-12-04 | Phase 1b: relocate run-samples engine → `run-console/sample-runner.ts`, decoupled from practice | typecheck clean; 9/9 engine tests pass |
 | `6f99e46` | 2026-12-04 | Phase 1a-hardening: copy→verify→delete migration + tracker | typecheck clean; 5/5 migration tests pass |
 | `d0f6ec5` | 2026-12-04 | Phase 1a: legacy data migration + 0.12.0 bump | typecheck clean; 3/3 migration tests pass |
 | `35e6396` | 2026-12-04 | Plan docs (architecture/spec/roadmap/acceptance) | docs only |
