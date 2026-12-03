@@ -9,12 +9,13 @@ import { parseContentPublicKey } from './content-verify'
  * To rotate: run `node scripts/learn-content/keygen.mjs`, keep the private key
  * offline, and paste the printed public key (SPKI base64) and key id here.
  *
- * NOTE: the value below is a placeholder development key generated during Phase 2
- * scaffolding; it must be replaced with the maintainer's production public key
- * before the content branch is published and trusted by shipped builds.
+ * Production key. The matching private key lives only at
+ * ~/.ion-learn-signing/ion-learn-private.pem (0600, outside the repo) and is
+ * used by scripts/learn-content/sign-manifest.mjs; it is never committed,
+ * logged, uploaded or shipped.
  */
-export const CONTENT_KEY_ID = 'ion-learn-dev-1'
-export const CONTENT_PUBLIC_KEY_SPKI = 'MCowBQYDK2VwAyEAQSx0YC+NyGShLm+HdWrLid4CYrjYF+X+NtBvOi3rXWc='
+export const CONTENT_KEY_ID = 'ion-learn-202612'
+export const CONTENT_PUBLIC_KEY_SPKI = 'MCowBQYDK2VwAyEAPInxYeS4EMAzgPBU0VdW9ZhRZ6pgCc2RDMGoy56PQAY='
 
 let cached: KeyObject | undefined
 export function contentPublicKey(): KeyObject {
