@@ -1,5 +1,6 @@
 import type { BackupBridge } from './backup'
 import type { CompilerProblem } from './diagnostics'
+import type { LearnBridge } from './learn'
 import type { ProjectsBridge } from './projects'
 import type { ThemeData, ThemeDefinition, ThemeSummary } from './themes'
 import type { ViewerBridge } from './viewers'
@@ -22,8 +23,8 @@ export type { MenuCommand } from './shortcuts'
 
 export type EntryKind = 'file' | 'folder'
 export type ResourceProfile = 'minimal' | 'full'
-export type OptionalPanel = 'projects'
-export type WorkspaceMode = 'free' | 'projects'
+export type OptionalPanel = 'learn' | 'projects'
+export type WorkspaceMode = 'free' | 'learn' | 'projects'
 export type Accent = 'cyan' | 'violet' | 'lime' | 'amber'
 
 export interface Entry {
@@ -190,6 +191,7 @@ export interface IonBridge {
     export(id: string): Promise<boolean>
     create(theme: ThemeDefinition): Promise<ThemeSummary>
   }
+  learn: LearnBridge
   projects: ProjectsBridge
   projectLens: import('./project-lens').ProjectLensBridge
   explanations: import('./explanations').ExplanationBridge

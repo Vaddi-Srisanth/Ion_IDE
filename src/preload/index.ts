@@ -257,6 +257,17 @@ const bridge: IonBridge = {
   trashEntry: (path) => ipcRenderer.invoke('ion:trash-entry', path),
   copyPath: (path) => ipcRenderer.invoke('ion:copy-path', path),
   revealInFolder: (path) => ipcRenderer.invoke('ion:reveal-in-folder', path),
+  learn: {
+    catalog: () => ipcRenderer.invoke('ion:learn-catalog'),
+    course: (id) => ipcRenderer.invoke('ion:learn-course', id),
+    asset: (path) => ipcRenderer.invoke('ion:learn-asset', path),
+    getProgress: () => ipcRenderer.invoke('ion:learn-progress'),
+    recordConcept: (conceptId, completed) => ipcRenderer.invoke('ion:learn-record-concept', conceptId, completed),
+    recordExercise: (exerciseId, outcome) => ipcRenderer.invoke('ion:learn-record-exercise', exerciseId, outcome),
+    recordAssessment: (assessmentId, score, total) => ipcRenderer.invoke('ion:learn-record-assessment', assessmentId, score, total),
+    toggleBookmark: (conceptId) => ipcRenderer.invoke('ion:learn-bookmark', conceptId),
+    runExercise: (exerciseId, language, source, samples) => ipcRenderer.invoke('ion:learn-run-exercise', exerciseId, language, source, samples),
+  },
   projects: {
     open: (path) => ipcRenderer.invoke('ion:projects-open', path),
     save: (path, spec, revision) => ipcRenderer.invoke('ion:projects-save', path, spec, revision),

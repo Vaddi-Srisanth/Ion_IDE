@@ -13,7 +13,7 @@ import { maxEditableTextBytes, maxTextCopyBytes } from '../shared/large-text'
 import type { FormatRequest, FormatResult } from '../shared/format-code'
 import { debugLimits, validDebugDocumentVersion, type DebugAction, type DebugSession, type DebugStartRequest } from '../shared/debug'
 import type { NotebookKernelStatus } from '../shared/notebook-kernel'
-import { runLanguage, type RunUpdate } from '../shared/run-console'
+import { runLanguage, type RunLanguage, type RunUpdate } from '../shared/run-console'
 import { entryName, fileText, isWithin, maxFileBytes, revision, workspaceRootLabel, WorkspaceFiles } from './files'
 import { fileMutations } from './file-mutations'
 import { readMarkdownImage, resolveMarkdownLink } from './markdown-assets'
@@ -402,6 +402,19 @@ async function useSourceControl<T>(target: BrowserWindow, root: unknown,
   }
 }
 
+type LearnServices = { client: InstanceType<typeof import('./learn/content-client').LearnContentClient>; progress: InstanceType<typeof import('./learn/progress-store').LearnProgressStore> }
+let learnServices: Promise<LearnServices> | undefined
+let learnRun: AbortController | null = null
+let learnRunConsent = false
+const learn = () => learnServices ??= (async (): Promise<LearnServices> => {
+  const [{ LearnContentCache }, { LearnContentClient }, { LearnProgressStore }, { contentPublicKey }] = await Promise.all([
+    import('./learn/content-cache'), import('./learn/content-client'), import('./learn/progress-store'), import('./learn/content-key'),
+  ])
+  const key = contentPublicKey()
+  const cache = new LearnContentCache(join(app.getPath('userData'), 'learn-cache'), key)
+  return { client: new LearnContentClient(cache, key), progress: new LearnProgressStore(join(app.getPath('userData'), 'learn-progress.json')) }
+})()
+
 let projectLensService: Promise<ProjectLensSession> | undefined
 async function projectLens(target: BrowserWindow) {
   const generation = panelGeneration
@@ -505,12 +518,13 @@ async function explanations(target: BrowserWindow): Promise<ExplanationSession> 
 
 function releasePanel() {
   cancelExplanations()
+  if (panel === 'learn') learnRun?.abort()
   if (panel === 'projects') void projectLensService?.then(service => service.close(), () => undefined)
   if (panel === 'projects') projectHandlers?.close()
 }
 
 async function setOptionalPanel(target: BrowserWindow, mode: unknown, root: unknown) {
-  if (mode !== null && mode !== 'projects') {
+  if (mode !== null && mode !== 'learn' && mode !== 'projects') {
     throw new Error('Unknown workspace panel.')
   }
   if (root !== undefined && (mode !== 'projects' || typeof root !== 'string')) {
@@ -2442,6 +2456,44 @@ function registerIpc(): void {
       webPreviewOpening = false
     }
   })
+  handle('learn-catalog', async () => (await (await learn()).client.refresh()).catalog)
+  handle('learn-course', async (_target, id) => (await learn()).client.course(String(id)))
+  handle('learn-asset', async (_target, path) => (await learn()).client.asset(String(path)))
+  handle('learn-progress', async () => (await learn()).progress.get())
+  handle('learn-record-concept', async (_target, id, completed) => (await learn()).progress.recordConcept(String(id), completed === true))
+  handle('learn-record-exercise', async (_target, id, outcome) => (await learn()).progress.recordExercise(String(id), outcome === 'passed' ? 'passed' : 'attempted'))
+  handle('learn-record-assessment', async (_target, id, score, total) => (await learn()).progress.recordAssessment(String(id), Number(score) || 0, Number(total) || 0))
+  handle('learn-bookmark', async (_target, id) => (await learn()).progress.toggleBookmark(String(id)))
+  handle('learn-run-exercise', async (target, exerciseId, language, source, samples) => {
+    if (target !== window) throw new Error('The Learn window changed.')
+    const solutionName: Partial<Record<RunLanguage, string>> = { c: 'solution.c', cpp: 'solution.cpp', java: 'Main.java', python: 'solution.py', javascript: 'solution.js' }
+    const filename = typeof language === 'string' ? solutionName[language as RunLanguage] : undefined
+    if (!filename || typeof source !== 'string' || source.length > maxFileBytes) throw new Error('This exercise needs a C, C++, Java, Python, or JavaScript solution.')
+    if (!Array.isArray(samples) || samples.length < 1 || samples.length > 32) throw new Error('Invalid exercise run request.')
+    const cases = samples.map((sample) => {
+      const value = sample as Record<string, unknown>
+      if (typeof value?.id !== 'string' || typeof value?.input !== 'string' || typeof value?.expectedOutput !== 'string') throw new Error('Invalid exercise sample.')
+      return { id: value.id, label: typeof value.label === 'string' ? value.label : value.id, input: value.input, expectedOutput: value.expectedOutput, hidden: value.hidden === true }
+    })
+    if (runner.busy || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy || learnRun) throw new Error('A program, task or test is already running.')
+    if (!learnRunConsent) {
+      const answer = await dialog.showMessageBox(target, {
+        type: 'question', buttons: ['Cancel', 'Run exercises'], cancelId: 0, defaultId: 1,
+        message: 'Run Ion Learn exercises on this computer?',
+        detail: 'Ion compiles and runs the code you write for Learn exercises in an isolated temporary folder, using your account’s permissions, to check it against the lesson’s sample cases. This applies only to code you run here.',
+      })
+      if (answer.response !== 1 || target !== window) throw new Error('Exercise runs were not approved.')
+      learnRunConsent = true
+    }
+    const controller = new AbortController()
+    learnRun = controller
+    try {
+      const stillCurrent = async () => !controller.signal.aborted && target === window && !target.isDestroyed()
+      const { runSampleBatch } = await import('./run-console')
+      const { runLearnExercise } = await import('./learn/exercise-run')
+      return await runLearnExercise(runSampleBatch, String(exerciseId), '/' + filename, source, cases, stillCurrent, controller.signal)
+    } finally { if (learnRun === controller) learnRun = null }
+  })
   handle('projects-open', async (target, root) => (await activeProjects(target)).open(target, root))
   handle('projects-save', async (target, root, spec, token) => (await activeProjects(target)).save(target, root, spec, token))
   handle('projects-approve', async (target, root, id, token) => (await activeProjects(target)).approve(target, root, id, token))
@@ -2499,6 +2551,7 @@ function registerIpc(): void {
   handle('stop-run', () => {
     projectHandlers?.stopAutomatic()
     void projectHandlers?.stopSuite()
+    learnRun?.abort()
     activeRun?.controller.abort()
     void taskService?.then(service => service.cancel())
     void cancelTestExplorer()

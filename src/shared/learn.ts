@@ -150,5 +150,7 @@ export interface LearnBridge {
   recordExercise(exerciseId: string, outcome: LearnExerciseOutcome): Promise<LearnProgress>
   recordAssessment(assessmentId: string, score: number, total: number): Promise<LearnProgress>
   toggleBookmark(conceptId: string): Promise<LearnProgress>
-  runExercise(exerciseId: string, path: string, language: RunLanguage, samples: LearnSample[]): Promise<LearnExerciseResult>
+  /** Run the learner's solution text against the exercise samples and grade it.
+   *  The code runs in an isolated scratch directory via Ion's execution engine. */
+  runExercise(exerciseId: string, language: RunLanguage, source: string, samples: LearnSample[]): Promise<LearnExerciseResult>
 }

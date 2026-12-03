@@ -61,13 +61,14 @@ type Dialog =
 
 async function loadPanel(mode: OptionalPanel) {
   switch (mode) {
+    case 'learn': return { mode, Component: (await import('./learn/LearnWorkspace')).LearnWorkspace };
     case 'projects': return { mode, Component: (await import('./projects/ProjectsPanel')).default };
   }
 }
 
 type LoadedPanel = Awaited<ReturnType<typeof loadPanel>>;
 type PanelContent = { key: string; module: LoadedPanel } | { key: string; error: string };
-const modeNames: Record<WorkspaceMode, string> = { free: 'Code', projects: 'Project Lens' };
+const modeNames: Record<WorkspaceMode, string> = { free: 'Code', learn: 'Ion Learn', projects: 'Project Lens' };
 const bridge = window.ion;
 const Commands = lazy(async () => ({ default: (await import('./CommandPicker')).Commands }));
 const QuickOpen = lazy(async () => ({ default: (await import('./CommandPicker')).QuickOpen }));
@@ -1745,6 +1746,7 @@ export function App() {
     }
     const module = panelContent.module;
     switch (module.mode) {
+      case 'learn': return <module.Component bridge={bridge.learn} onClose={() => setAuxiliaryVisible(false)}/>;
       case 'projects': return <module.Component onExplain={(action: ExplanationAction, project: NonNullable<ExplanationRequest['project']>) => void openExplanation({ purpose: 'project-lens', action, project,
         question: action === 'health' ? 'Identify evidence-based potential issues and suggestions. Clearly state uncertainty; do not claim a verified vulnerability or score.'
           : action === 'teach-project' ? 'Give a beginner reading path with validated citations and concept-checking questions.'
