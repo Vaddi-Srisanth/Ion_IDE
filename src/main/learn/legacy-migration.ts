@@ -3,29 +3,22 @@ import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:
 import { join, relative, sep } from 'node:path'
 
 /**
- * Ion 0.12.0 retires the bundled offline Learn/Practice system. Before the new
- * online Ion Learn starts, any learning/practice data a prior version wrote is
- * preserved — never silently destroyed — in a one-time timestamped archive
- * under `userData/legacy-learning-backup/<timestamp>/`.
+ * Ion 0.12.0 retires the bundled offline Learn/Practice system. The new app
+ * removes and ignores that subsystem entirely; this module only makes a safe,
+ * verified *copy* of any prior learning/practice data so the user keeps it.
  *
- * Guarantees:
- * - **Content-verified backup.** Each archived file is compared to its original
- *   by **SHA-256** (not just name/size) before any original is deleted.
- * - **Deterministic, non-fragmenting recovery.** A promoted archive carries a
- *   `manifest.json` of per-file SHA-256s. If a prior run was interrupted after
- *   promotion but before the originals were removed / the marker was written,
- *   the next launch re-verifies that single archive against its manifest and
- *   *completes* it (idempotent deletion + marker) — it never makes a second
- *   or fragmented backup.
- * - **Interrupt-safe at every stage.** Originals are removed only after a
- *   verified archive exists; a crash mid-copy/verify leaves originals intact
- *   and the unverified staging is discarded next launch; a crash mid-deletion
- *   is completed from the verified archive.
- * - **Disk-space safe** (copy before any deletion), **idempotent** (completion
- *   marker), **downgrade-safe** (only ever moves data into the archive).
+ * Non-destructive by design:
+ * - Copies known legacy entries into a one-time timestamped archive under
+ *   `userData/legacy-learning-backup/<timestamp>/` and verifies every file by
+ *   **SHA-256** against its original. It **never deletes the originals** — the
+ *   new app simply no longer reads them.
+ * - Idempotent: a completion marker makes it run once. A run interrupted before
+ *   the marker discards unverified staging and, if an earlier run already
+ *   promoted a verified archive, just records completion (no duplicate backup).
+ * - Safe: manifest entries/paths are validated; traversal/absolute paths are
+ *   rejected, so a tampered manifest can never direct reads outside the archive.
  *
- * Self-contained by design: depends on no learning/practice code (all removed
- * in 0.12.0) and touches only known legacy paths.
+ * Self-contained: depends on no learning/practice code (all removed in 0.12.0).
  */
 
 const backupRoot = 'legacy-learning-backup'
@@ -37,20 +30,27 @@ const readmeName = 'README.txt'
 const legacyEntries = ['learning.json', 'learning-library', 'practice'] as const
 
 /** Stage checkpoints, exposed only so tests can inject a fault (a thrown error) at each point. */
-export type MigrationStage = 'afterCopy' | 'afterVerify' | 'afterPromote' | 'beforeMarker' | `afterDelete:${string}`
+export type MigrationStage = 'afterCopy' | 'afterVerify' | 'afterPromote' | 'beforeMarker'
 export interface MigrationHooks { onStage?: (stage: MigrationStage) => void | Promise<void> }
 
 interface FileHash { sha256: string; bytes: number }
 interface Manifest { schema: 1; entries: string[]; files: Record<string, FileHash>; createdAt: string }
 
+/** Reject absolute paths, drive letters, NUL, and any `..` traversal segment. */
+function isUnsafeRelPath(path: string): boolean {
+  return !path || path.startsWith('/') || path.startsWith('\\') || path.includes('\0')
+    || /^[a-zA-Z]:/.test(path) || path.split(/[\\/]/).some((seg) => seg === '..')
+}
+function assertSafeRelPath(path: string, context: string): void {
+  if (isUnsafeRelPath(path)) throw new Error(`Unsafe path rejected in ${context}: ${path}`)
+}
+
 async function pathExists(path: string): Promise<boolean> {
   try { await stat(path); return true } catch { return false }
 }
-
 function posix(relativePath: string): string {
   return relativePath.split(sep).join('/')
 }
-
 async function sha256(path: string): Promise<FileHash> {
   const data = await readFile(path)
   return { sha256: createHash('sha256').update(data).digest('hex'), bytes: data.byteLength }
@@ -59,13 +59,8 @@ async function sha256(path: string): Promise<FileHash> {
 /** SHA-256 of every file under `root` (root may itself be a file), keyed by posix relative path. */
 async function hashTree(root: string, base = root, out: Record<string, FileHash> = {}): Promise<Record<string, FileHash>> {
   const info = await stat(root)
-  if (info.isFile()) {
-    out[posix(relative(base, root)) || '.'] = await sha256(root)
-    return out
-  }
-  if (info.isDirectory()) {
-    for (const entry of (await readdir(root)).sort()) await hashTree(join(root, entry), base, out)
-  }
+  if (info.isFile()) { out[posix(relative(base, root)) || '.'] = await sha256(root); return out }
+  if (info.isDirectory()) for (const entry of (await readdir(root)).sort()) await hashTree(join(root, entry), base, out)
   return out
 }
 
@@ -83,9 +78,12 @@ async function verifyBySha256(originalRoot: string, copyRoot: string, label: str
   return actual
 }
 
-/** Hash each archived top-level entry and confirm it matches the archive's own manifest. */
+/** True when a promoted archive still matches its own manifest (and the manifest is well-formed and safe). */
 async function archiveMatchesManifest(archive: string, manifest: Manifest): Promise<boolean> {
   try {
+    if (manifest?.schema !== 1 || !Array.isArray(manifest.entries) || !manifest.files) return false
+    for (const entry of manifest.entries) assertSafeRelPath(entry, 'manifest entry')
+    for (const key of Object.keys(manifest.files)) assertSafeRelPath(key, 'manifest file')
     const actual: Record<string, FileHash> = {}
     for (const entry of manifest.entries) {
       if (!(await pathExists(join(archive, entry)))) return false
@@ -95,43 +93,30 @@ async function archiveMatchesManifest(archive: string, manifest: Manifest): Prom
   } catch { return false }
 }
 
-/** Find a promoted archive whose contents still match its manifest (an interrupted-after-promotion run). */
-async function findVerifiedArchive(root: string): Promise<{ path: string; manifest: Manifest } | undefined> {
-  let best: { path: string; manifest: Manifest; name: string } | undefined
-  let dirs: string[]
-  try { dirs = (await readdir(root, { withFileTypes: true })).filter((e) => e.isDirectory() && e.name !== staging).map((e) => e.name) }
+/** Find a promoted archive whose contents still match its manifest (an interrupted-before-marker run). */
+async function findVerifiedArchive(root: string): Promise<string | undefined> {
+  let names: string[]
+  try { names = (await readdir(root, { withFileTypes: true })).filter((e) => e.isDirectory() && e.name !== staging).map((e) => e.name) }
   catch { return undefined }
-  for (const name of dirs.sort()) {
+  let best: string | undefined
+  for (const name of names.sort()) {
     const path = join(root, name)
     try {
       const manifest = JSON.parse(await readFile(join(path, manifestName), 'utf8')) as Manifest
-      if (manifest?.schema !== 1 || !Array.isArray(manifest.entries) || !manifest.files) continue
-      if (!(await archiveMatchesManifest(path, manifest))) continue
-      if (!best || name > best.name) best = { path, manifest, name } // newest verified archive
-    } catch { /* not a valid/complete archive */ }
+      if (await archiveMatchesManifest(path, manifest)) best = !best || name > best ? name : best // newest verified
+    } catch { /* not a valid archive */ }
   }
-  return best && { path: best.path, manifest: best.manifest }
+  return best && join(root, best)
 }
 
 async function writeMarker(root: string, note: string): Promise<void> {
   await writeFile(join(root, marker), new Date().toISOString() + '\n' + note + '\n')
 }
 
-/** Complete a promoted+verified archive: remove any originals it preserves, then mark done. Idempotent. */
-async function finishFromArchive(userData: string, root: string, manifest: Manifest, stage: (s: MigrationStage) => Promise<void>): Promise<void> {
-  for (const entry of manifest.entries) {
-    await rm(join(userData, entry), { recursive: true, force: true })
-    await stage(`afterDelete:${entry}`)
-  }
-  await stage('beforeMarker')
-  await writeMarker(root, `resumed; archived: ${manifest.entries.join(', ')}`)
-}
-
 /**
- * Archive legacy Learn/Practice data once. Returns the archive folder when it
- * preserved anything, otherwise undefined. Never throws: a migration failure
- * must not block the editor, and must never delete unverified data.
- * `hooks.onStage` exists only for fault-injection tests.
+ * Archive legacy Learn/Practice data once, without deleting the originals.
+ * Returns the archive folder when it preserved anything, otherwise undefined.
+ * Never throws. `hooks.onStage` exists only for fault-injection tests.
  */
 export async function archiveLegacyLearningData(userData: string, hooks: MigrationHooks = {}): Promise<string | undefined> {
   const stage = async (s: MigrationStage) => { if (hooks.onStage) await hooks.onStage(s) }
@@ -139,62 +124,49 @@ export async function archiveLegacyLearningData(userData: string, hooks: Migrati
     const root = join(userData, backupRoot)
     if (await pathExists(join(root, marker))) return undefined // already completed
     await mkdir(root, { recursive: true, mode: 0o700 })
-    // Discard any unverified staging from an interrupted copy/verify phase.
-    await rm(join(root, staging), { recursive: true, force: true })
+    await rm(join(root, staging), { recursive: true, force: true }) // discard unverified staging
 
-    // Deterministic resume: a prior run promoted a verified archive but did not
-    // finish. Complete that one archive instead of creating a redundant backup.
-    const resumable = await findVerifiedArchive(root)
-    if (resumable) {
-      await finishFromArchive(userData, root, resumable.manifest, stage)
-      return resumable.path
-    }
+    // A prior run already promoted a verified archive but was interrupted before
+    // the marker. Record completion against that archive — no duplicate backup.
+    const existing = await findVerifiedArchive(root)
+    if (existing) { await stage('beforeMarker'); await writeMarker(root, `resumed: ${existing}`); return existing }
 
     const present = [] as string[]
-    for (const entry of legacyEntries) if (await pathExists(join(userData, entry))) present.push(entry)
-    if (present.length === 0) {
-      await writeMarker(root, '(no legacy data)')
-      return undefined
+    for (const entry of legacyEntries) {
+      assertSafeRelPath(entry, 'legacy entry')
+      if (await pathExists(join(userData, entry))) present.push(entry)
     }
+    if (present.length === 0) { await writeMarker(root, '(no legacy data)'); return undefined }
 
     const stagingDir = join(root, staging)
     await mkdir(stagingDir, { recursive: true, mode: 0o700 })
-    // 1. Copy originals into staging (originals untouched).
-    for (const entry of present) {
-      await cp(join(userData, entry), join(stagingDir, entry), { recursive: true, force: true, errorOnExist: false })
-    }
+    // 1. Copy originals into staging (originals are never modified or removed).
+    for (const entry of present) await cp(join(userData, entry), join(stagingDir, entry), { recursive: true, force: true })
     await stage('afterCopy')
-    // 2. Verify each copy against its original by SHA-256; record hashes for the manifest.
+    // 2. Verify each copy against its original by SHA-256; collect hashes for the manifest.
     const files: Record<string, FileHash> = {}
     for (const entry of present) {
       const verified = await verifyBySha256(join(userData, entry), join(stagingDir, entry), entry)
       for (const [name, hash] of Object.entries(verified)) files[name === '.' ? entry : posix(join(entry, name))] = hash
     }
     await stage('afterVerify')
-    // 3. Write the manifest + README into staging so a promoted archive is self-describing and re-verifiable.
+    // 3. Self-describing, re-verifiable manifest + README.
     const manifest: Manifest = { schema: 1, entries: present, files, createdAt: new Date().toISOString() }
     await writeFile(join(stagingDir, manifestName), JSON.stringify(manifest, null, 2))
     await writeFile(join(stagingDir, readmeName),
-      `Ion IDE 0.12.0 retired the offline Learn/Practice system.\n` +
-      `These files are your previous local learning/practice data, preserved here:\n` +
+      `Ion IDE 0.12.0 retired the offline Learn/Practice system and no longer reads this data.\n` +
+      `This is a verified copy of your previous local learning/practice data:\n` +
       present.map((m) => `  - ${m}\n`).join('') +
-      `\nThey are no longer used by Ion. You may keep or delete this folder.\n`)
-    // 4. Promote staging to a timestamped archive (single rename).
+      `\nYour original files were left untouched in the Ion profile; you may keep or delete either copy.\n`)
+    // 4. Promote staging to a timestamped archive (single rename), then record completion.
     const archive = join(root, new Date().toISOString().replace(/[:.]/g, '-'))
     await rename(stagingDir, archive)
     await stage('afterPromote')
-    // 5. Backup verified + promoted — now remove originals, then mark done.
-    for (const entry of present) {
-      await rm(join(userData, entry), { recursive: true, force: true })
-      await stage(`afterDelete:${entry}`)
-    }
     await stage('beforeMarker')
-    await writeMarker(root, `archived: ${present.join(', ')}`)
+    await writeMarker(root, `archived (originals preserved): ${present.join(', ')}`)
     return archive
   } catch {
-    // Leave originals intact (or recoverable from the verified archive). The
-    // next launch discards unverified staging and/or completes a verified one.
-    return undefined
+    return undefined // originals are always intact; unverified staging is discarded next launch
   }
 }
 
@@ -206,4 +178,4 @@ export async function legacyArchiveCount(userData: string): Promise<number> {
   } catch { return 0 }
 }
 
-export const legacyMigrationInternals = { backupRoot, marker, staging, manifestName, legacyEntries, hashTree, verifyBySha256, findVerifiedArchive }
+export const legacyMigrationInternals = { backupRoot, marker, staging, manifestName, legacyEntries, hashTree, verifyBySha256, findVerifiedArchive, isUnsafeRelPath, archiveMatchesManifest }
