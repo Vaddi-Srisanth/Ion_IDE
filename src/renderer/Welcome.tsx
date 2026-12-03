@@ -60,12 +60,6 @@ export function Welcome({ recent, onNew, onNewStarter, onFile, onFolder, onRecen
               <p>See what your project is about — stack, structure, and entry points at a glance.</p>
             </div>
           </article>
-          <article className="welcome-destination">
-            <Icon name="book" size={19}/><div><button type="button" data-testid="workspace-learn" onClick={() => onWorkspace('learn')}>Continue Learning <Icon name="arrow" size={14}/></button>
-              <p>Explore a concept, then put it into code.</p>
-              <button type="button" className="welcome-secondary" data-testid="workspace-practice" onClick={() => onWorkspace('practice')}><Icon name="flask" size={13}/> Practice Lab</button>
-            </div>
-          </article>
           <p className="welcome-principle">Your code deserves the memory.<br/>Your editor doesn't.</p>
         </section>
         </div>

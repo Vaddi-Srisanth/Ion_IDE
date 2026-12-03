@@ -3,7 +3,6 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { LearningService } from '../src/main/learning'
 import { isSelfContainedC, maxAutomaticSourceBytes, SavedTestQueue } from '../src/main/projects/automatic'
 import { CRunner, detectCompiler } from '../src/main/runner'
 
@@ -115,19 +114,3 @@ test('saved-snapshot compilation uses checked bytes and revalidates before proce
   }
 })
 
-test('closing learning releases the history cache after pending writes', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'ion-learning-lifecycle-'))
-  try {
-    const file = join(directory, 'history.json')
-    const service = new LearningService(file)
-    const write = service.recordTopic('statements', 'selected')
-    await service.release()
-    await write
-    const other = new LearningService(file)
-    assert.equal((await other.getHistory()).topics[0].selected, 1)
-    await other.clearHistory()
-    assert.deepEqual(await service.getHistory(), { categories: [], topics: [] })
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
-})

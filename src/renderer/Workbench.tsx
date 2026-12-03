@@ -369,7 +369,6 @@ export interface WorkbenchProps {
   debugStopped?: { path: string; line: number };
   onToggleBreakpoint(path: string, line: number): void;
   onRevealProblem(index: number): void;
-  onExplainProblem(index: number): void;
   onNavigateSource(path: string, line: number, column: number): void;
   navigation: { back: boolean; forward: boolean };
   onHistory(direction: 'back' | 'forward'): void;
@@ -423,7 +422,7 @@ export function Workbench(props: WorkbenchProps) {
     onToggleAuxiliary, onWorkspace, onToggleExplorer, onToggleSourceControl, onToggleDebug,
     active, tabs, root, roots, target, treeRevision, settings, activeTheme, accentColor,
     runConsole, bottomTab, problemRows, problemFile, problemsStale, selectedProblem, problemMarkers,
-    debugEnabled, debugBreakpoints, debugStopped, onToggleBreakpoint, onRevealProblem, onExplainProblem,
+    debugEnabled, debugBreakpoints, debugStopped, onToggleBreakpoint, onRevealProblem,
     terminalFocus, terminalController, onBottomTab, onToggleBottom, canRun, canRerun, cursorRef,
     onSelect, onCloseTab, onTabContextAction, canReopenClosedTab, onReopenClosedTab, onOpenEntry, onTarget, onCreate, onRename, onTrash,
     onExplorerContextAction, onRefresh,
@@ -692,10 +691,6 @@ export function Workbench(props: WorkbenchProps) {
             aria-label={mode === 'projects' ? 'Toggle Project Lens panel' : 'Project Lens'} data-testid="navigate-projects"
             aria-pressed={mode === 'projects' && Boolean(auxiliary) && !sourceControl}
             onClick={() => mode === 'projects' ? onToggleAuxiliary() : onWorkspace('projects')}><Icon name="map" size={18}/><span>Lens</span></button>
-          <button className="activity-button experience-button" type="button" title={mode === 'learn' || mode === 'practice' ? hint('toggle-auxiliary', `Toggle ${modeName} panel`) : 'Learn'}
-            aria-label={mode === 'learn' || mode === 'practice' ? `Toggle ${modeName} panel` : 'Learn'} data-testid="navigate-learn"
-            aria-pressed={(mode === 'learn' || mode === 'practice') && Boolean(auxiliary) && !sourceControl}
-            onClick={() => mode === 'learn' || mode === 'practice' ? onToggleAuxiliary() : onWorkspace('learn')}><Icon name="book" size={18}/><span>Learn</span></button>
           <div className="activity-end"><span className="signal" title="Local workspace"/></div>
         </nav>
         {settings.showExplorer && <>
@@ -868,7 +863,7 @@ export function Workbench(props: WorkbenchProps) {
                     const location = live.rows[index]?.problem.location;
                     if (location) editorActions.current?.goToLine(location.line, location.column, activeCode?.id);
                   } } : undefined} stale={problemsStale} selected={selectedProblem}
-                  onReveal={onRevealProblem} onExplain={onExplainProblem} onClose={onToggleBottom}/>
+                  onReveal={onRevealProblem} onClose={onToggleBottom}/>
                 : <Output store={runConsole} tabs={bottomTabs} canRun={canRun} canRerun={canRerun} onRun={onRun} onRerun={onRerun} onStop={onStop}
                   onInput={onRunInput} onResize={onConsoleResize} onClose={onToggleBottom}/>}
             </div>

@@ -3,17 +3,14 @@ import { constants, type BigIntStats } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { ExplanationCitation, ExplanationOpenResult, ExplanationRequest, ReviewedSource } from '../../shared/explanations'
-import type { PackLesson } from '../../shared/learning-packs'
 import type { ProjectLensOpenResult, ProjectLensReference, ProjectLensSnapshot } from '../../shared/project-lens'
 import { isWithin, revision, type WorkspaceFiles } from '../files'
-import { isId, isLesson, isTopicId } from '../learning/pack-format'
 import type { ExplanationContext } from './session'
 
 export type ExplanationContextRequest = ExplanationRequest
 export interface ExplanationContextOptions {
   scope(): WorkspaceFiles
   isCurrent(): boolean
-  lesson(packId: string, lessonId: string): Promise<PackLesson>
   lens(root: string): Promise<{
     snapshot: ProjectLensSnapshot
     validate(): Promise<void>
@@ -71,20 +68,15 @@ function referenceKey(value: ProjectLensReference) {
     range ? [range.startLine, range.startColumn, range.endLine, range.endColumn] : null])
 }
 function parse(value: unknown): ExplanationContextRequest {
-  const data = object(value, ['purpose', 'action', 'question'], ['lesson', 'code', 'diagnostic', 'project', 'stream'])
+  const data = object(value, ['purpose', 'action', 'question'], ['code', 'diagnostic', 'project', 'stream'])
   if (data.purpose === 'ask') {
-    if (data.action !== 'ask-question' || data.lesson !== undefined || data.diagnostic !== undefined || data.project !== undefined) invalid()
+    if (data.action !== 'ask-question' || data.diagnostic !== undefined || data.project !== undefined) invalid()
   } else if (data.purpose !== 'tutor' && data.purpose !== 'project-lens'
     || !(data.purpose === 'tutor' ? tutorActions : projectActions).includes(data.action as string)) invalid()
   const result = { purpose: data.purpose, action: data.action, question: text(data.question, 2048, data.purpose !== 'ask') } as ExplanationContextRequest
   if (data.stream !== undefined) {
     if (typeof data.stream !== 'boolean') invalid()
     result.stream = data.stream as boolean
-  }
-  if (data.lesson !== undefined) {
-    const selected = object(data.lesson, ['packId', 'lessonId'])
-    if (!isId(selected.packId) || !isTopicId(selected.lessonId)) invalid()
-    result.lesson = { packId: selected.packId as string, lessonId: selected.lessonId as string }
   }
   if (data.code !== undefined) {
     const code = object(data.code, ['label', 'text', 'version'], ['path'])
@@ -187,7 +179,7 @@ async function prepare(request: ExplanationContextRequest, signal: AbortSignal, 
     exclusions.push('No project structure was selected. Project behavior, architecture and health remain unknown without supplied evidence.')
   }
   const sources: ReviewedSource[] = []
-  type Bound = { source: ReviewedSource; path?: string; reference?: ProjectLensReference; lesson?: { packId: string; lessonId: string } }
+  type Bound = { source: ReviewedSource; path?: string; reference?: ProjectLensReference }
   const bound = new Map<string, Bound>()
   const saved = new Map<string, string>()
   let total = 0
@@ -267,16 +259,6 @@ async function prepare(request: ExplanationContextRequest, signal: AbortSignal, 
     } finally { await handle.close() }
   }
 
-  let lessonIdentity: { packId: string; lessonId: string; hash: string } | undefined
-  if (request.lesson) {
-    const selected = request.lesson
-    const lesson = await checked(() => options.lesson(selected.packId, selected.lessonId))
-    if (!isLesson(lesson) || lesson.id !== selected.lessonId) invalid()
-    lessonIdentity = { ...selected, hash: digest(JSON.stringify(lesson)) }
-    const content = [lesson.title, lesson.objective, lesson.explanation, 'Example', lesson.example, 'Practice', lesson.practice].filter(Boolean).join('\n\n')
-    if (bytes(content) > 8192) exclusions.push('The selected lesson is limited to an 8 KiB excerpt; later lesson material is omitted.')
-    add('lesson', prefix('Lesson: ' + lesson.title, 256), prefix(content, 8192), lessonIdentity.hash, { lesson: selected })
-  }
   if (request.code) {
     const code = request.code
     if (code.path) {
@@ -323,10 +305,6 @@ async function prepare(request: ExplanationContextRequest, signal: AbortSignal, 
       for (const [path, token] of saved) {
         if (revision((await inspectSource(path)).stats) !== token) invalid()
       }
-      if (lessonIdentity) {
-        const next = await checked(() => options.lesson(lessonIdentity!.packId, lessonIdentity!.lessonId))
-        if (!isLesson(next) || digest(JSON.stringify(next)) !== lessonIdentity.hash) invalid()
-      }
       await verifyRoot()
     } catch { invalid() }
   }
@@ -346,7 +324,6 @@ async function prepare(request: ExplanationContextRequest, signal: AbortSignal, 
         return { entry: { ...opened.entry }, range: { startLine, startColumn: 1, endLine,
           endColumn: selected!.source.text.split(/\r\n|\r|\n/)[endLine - 1].length + 1 } }
       }
-      if (selected!.lesson) return { lesson: { ...selected!.lesson }, label: selected!.source.label }
       return { label: selected!.source.label, text: selected!.source.text.split(/\r\n|\r|\n/).slice(startLine - 1, endLine).join('\n') }
     } catch { return invalid() }
   }

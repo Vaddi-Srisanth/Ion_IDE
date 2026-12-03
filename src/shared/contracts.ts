@@ -1,7 +1,5 @@
 import type { BackupBridge } from './backup'
-import type { CompilerProblem, LearningBridge, LearningFeedback } from './learning'
-import type { LearningPacksBridge } from './learning-packs'
-import type { PracticeBridge } from './practice'
+import type { CompilerProblem } from './diagnostics'
 import type { ProjectsBridge } from './projects'
 import type { ThemeData, ThemeDefinition, ThemeSummary } from './themes'
 import type { ViewerBridge } from './viewers'
@@ -24,8 +22,8 @@ export type { MenuCommand } from './shortcuts'
 
 export type EntryKind = 'file' | 'folder'
 export type ResourceProfile = 'minimal' | 'full'
-export type OptionalPanel = 'learn' | 'projects' | 'practice'
-export type WorkspaceMode = 'free' | 'learn' | 'projects' | 'practice'
+export type OptionalPanel = 'projects'
+export type WorkspaceMode = 'free' | 'projects'
 export type Accent = 'cyan' | 'violet' | 'lime' | 'amber'
 
 export interface Entry {
@@ -79,7 +77,6 @@ export interface Settings {
   autoSaveDelay: number
   saveBeforeRun: boolean
   keepRunOutput: boolean
-  learningLens: boolean
   copilotProvider: 'github' | 'custom'
   aiMultiFileContext: boolean
   notebookKernelLifetime: NotebookKernelLifetime
@@ -111,7 +108,6 @@ export const defaultSettings: Readonly<Settings> = {
   autoSaveDelay: 900,
   saveBeforeRun: true,
   keepRunOutput: false,
-  learningLens: true,
   copilotProvider: 'github',
   aiMultiFileContext: false,
   notebookKernelLifetime: 'tab',
@@ -161,7 +157,6 @@ export interface RunResult {
   sourceChanged?: true
   sourceRevision?: string
   problems?: CompilerProblem[]
-  learning?: LearningFeedback
 }
 
 export interface IonBridge {
@@ -195,9 +190,6 @@ export interface IonBridge {
     export(id: string): Promise<boolean>
     create(theme: ThemeDefinition): Promise<ThemeSummary>
   }
-  learning: LearningBridge
-  learningPacks: LearningPacksBridge
-  practice: PracticeBridge
   projects: ProjectsBridge
   projectLens: import('./project-lens').ProjectLensBridge
   explanations: import('./explanations').ExplanationBridge

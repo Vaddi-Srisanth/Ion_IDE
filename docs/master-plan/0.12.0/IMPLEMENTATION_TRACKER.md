@@ -9,7 +9,7 @@ Updated continuously. Status legend: ✅ done+verified · 🔶 in progress · �
 
 | Phase | Status | Notes |
 | --- | --- | --- |
-| 1. Remove legacy Learn/Practice | 🔶 | 1a done (migration + version bump). 1b removals in progress. |
+| 1. Remove legacy Learn/Practice | ✅ | Done. Online-ready migration + full learning/practice removal; core infra preserved; full unit suite green (544/0, 33 Windows-only skips). |
 | 2. Online content platform | ⬜ | Content branch + signed manifest + client/cache/verify. |
 | 3. Three-pane Learn workspace | ⬜ | Tutor / editor+tests / concepts. |
 | 4. App-wide streaming AI Chat | ⬜ | Reuse vault + streaming explain foundation. |
@@ -20,7 +20,9 @@ Updated continuously. Status legend: ✅ done+verified · 🔶 in progress · �
 
 | Commit | Date | Summary | Verification |
 | --- | --- | --- | --- |
-| _pending_ | 2026-12-04 | Migration review fixes: SHA-256 content verify + deterministic resume + fault-injection tests | typecheck clean; 9/9 migration tests (all interrupt stages) |
+| _pending_ | 2026-12-04 | **Phase 1b complete** — remove learning + offline-practice subsystems; keep run/compile/test-eval engine + compiler-diagnostics parser; fix backup/explanations/profile-export and all retained-core tests | typecheck green (src+tests); full unit suite 544 pass / 0 fail / 33 Windows-only skips |
+| `e5c1d2a` | 2026-12-04 | Map the atomic learning+practice deletion cascade | docs only |
+| _earlier_ | 2026-12-04 | Migration review fixes: SHA-256 content verify + deterministic resume + fault-injection tests | typecheck clean; 9/9 migration tests (all interrupt stages) |
 | `27904c8` | 2026-12-04 | Phase 1b: relocate run-samples engine → `run-console/sample-runner.ts`, decoupled from practice | typecheck clean; 9/9 engine tests pass |
 | `6f99e46` | 2026-12-04 | Phase 1a-hardening: copy→verify→delete migration + tracker | typecheck clean; 5/5 migration tests pass |
 | `d0f6ec5` | 2026-12-04 | Phase 1a: legacy data migration + 0.12.0 bump | typecheck clean; 3/3 migration tests pass |

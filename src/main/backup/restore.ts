@@ -6,7 +6,6 @@ import { validateBackupPreferences, isRecent } from '../preferences'
 import { validateEditorSnapshot } from '../editor-session'
 import { validateSavedProject } from '../projects/repository'
 import { restoreStoredTests, maxTestRecordBytes } from '../test-explorer/model'
-import { validatePracticeReport, validatePracticeSubmissions } from '../practice/store'
 import { RecoveryStore } from '../recovery'
 import { limits, plain, sha256, type BackupManifest } from './format'
 import { profileFiles, inertPath } from './profile'
@@ -17,7 +16,7 @@ import { snapshot } from './snapshot'
 export async function importLegacy(source: string, stage: string, appVersion: string, signal?: AbortSignal): Promise<BackupManifest> {
   const marker = plain(await readValue(source, 'ion-profile-backup.json', 64 * 1024))
   if (marker.format !== 'ion-local-profile' || marker.version !== 1) throw new Error('Not a supported Ion profile export.')
-  const categories: BackupCategory[] = ['preferences', 'themes', 'learning', 'content', 'projects']
+  const categories: BackupCategory[] = ['preferences', 'themes', 'projects']
   const files = await profileFiles(source, categories, signal), expected = new Set(files.map(f => f.name))
   for (const file of await names(source, signal)) if (file !== 'ion-profile-backup.json' && !expected.has(file)) throw new Error('Legacy export contains unexpected files.')
   return (await snapshot(source, stage, categories, [], appVersion, () => {}, signal)).manifest
@@ -93,17 +92,6 @@ export async function prepareProfile(profile: string, payload: string, target: s
       outputs.add(output)
       await mkdir(join(target, 'test-explorer-v1'), { recursive: true, mode: 0o700 })
       await durableJson(join(target, 'test-explorer-v1', output), record)
-    }
-  }
-  if (selected.includes('practice')) {
-    for (const entry of manifest.entries.filter(e => e.category === 'practice' && e.path.endsWith('.submissions.json'))) {
-      const name = entry.path.slice(8)
-      const ledger = validatePracticeSubmissions(await readValue(target, name, 64 * 1024))
-      await durableJson(join(target, name), { ...ledger, submissions: ledger.submissions.map(row => ({ ...row, restored: true })) })
-    }
-    for (const entry of manifest.entries.filter(e => e.category === 'practice' && e.path.endsWith('.report.json'))) {
-      const name = entry.path.slice(8), report = validatePracticeReport(await readValue(target, name, 1024 * 1024))
-      await durableJson(join(target, name), { ...report, restored: true })
     }
   }
   const draftIds = new Map<string, string>()

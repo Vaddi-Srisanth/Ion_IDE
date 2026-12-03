@@ -70,7 +70,6 @@ const validators: Record<keyof Settings, (value: unknown) => boolean> = {
   autoSaveDelay: integerBetween(250, 10_000),
   saveBeforeRun: isBoolean,
   keepRunOutput: isBoolean,
-  learningLens: isBoolean,
   copilotProvider: (value) => value === 'github' || value === 'custom',
   aiMultiFileContext: isBoolean,
   notebookKernelLifetime: (value) => value === 'tab' || value === 'window',

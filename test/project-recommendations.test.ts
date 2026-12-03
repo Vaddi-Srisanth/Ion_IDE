@@ -131,8 +131,7 @@ test('exact native E/F fixture merges real reviewed source IDs and persists its 
   const reference = snapshot.files.find(item => item.reference.path === 'src/evidence.py')!.reference
   const context = await prepareContext({ purpose: 'project-lens', action: 'understand',
     question: 'Explain only the evidence I explicitly selected.', project: { root, refs: [reference] } }, new AbortController().signal,
-  { scope: () => scope, isCurrent: () => true, lens: async requested => lens.lease(requested),
-    lesson: async () => { throw new Error('No lesson selected.') } })
+  { scope: () => scope, isCurrent: () => true, lens: async requested => lens.lease(requested) })
   const source = context.input.sources.find(item => item.origin === 'saved-file')!
   assert.match(source.id, /^source-[a-f0-9-]{36}$/)
   const actualRecommendation: Recommendation = { id: 'inspect', title: 'User-reviewed improvement',
