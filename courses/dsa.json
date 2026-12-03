@@ -1,0 +1,75 @@
+{
+  "id": "dsa",
+  "title": "Data Structures & Algorithms: Foundations",
+  "summary": "Reason about efficiency and search. Big-O thinking, arrays, and the step from linear to binary search — with runnable Python exercises graded on real inputs.",
+  "language": "python",
+  "order": 40,
+  "prerequisites": ["python"],
+  "chapters": [
+    {
+      "id": "efficiency",
+      "title": "Thinking About Efficiency",
+      "concepts": [
+        {
+          "id": "big-o",
+          "title": "Big-O: How Work Grows",
+          "prerequisites": [],
+          "blocks": [
+            { "kind": "prose", "markdown": "We compare algorithms by how their work **grows** as the input size *n* grows, ignoring constant factors. This is **Big-O** notation.\n\n- **O(1)** — constant: one array index lookup.\n- **O(log n)** — halving each step: binary search.\n- **O(n)** — one pass: summing a list.\n- **O(n²)** — nested passes: comparing every pair.\n\nBig-O describes the *shape* of growth, so an O(log n) algorithm eventually beats an O(n) one as n grows, regardless of constants." },
+            { "kind": "example", "language": "python", "code": "# O(n): one loop over the data\ntotal = 0\nfor x in data:\n    total += x\n\n# O(n^2): a loop inside a loop\nfor i in range(len(data)):\n    for j in range(len(data)):\n        compare(data[i], data[j])", "explanation": "The first does n units of work; the second does n*n. At n = 1000 that is 1,000 vs 1,000,000." }
+          ],
+          "exercises": [
+            {
+              "id": "dsa-max",
+              "title": "Maximum in one pass",
+              "prompt": "Read n on the first line, then n integers on the second line (space-separated). Print the largest in a single O(n) pass. (You may read the line and split it.)",
+              "language": "python",
+              "starter": "n = int(input())\nvalues = list(map(int, input().split()))\n# print the maximum value\n",
+              "samples": [
+                { "id": "s1", "label": "5 values", "input": "5\n3 9 2 9 4\n", "expectedOutput": "9" },
+                { "id": "s2", "label": "negatives", "input": "3\n-5 -2 -9\n", "expectedOutput": "-2", "hidden": true }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "searching",
+      "title": "Searching",
+      "concepts": [
+        {
+          "id": "linear-vs-binary",
+          "title": "Linear Search vs Binary Search",
+          "prerequisites": ["big-o"],
+          "blocks": [
+            { "kind": "prose", "markdown": "**Linear search** checks each element in turn — O(n), and works on any list.\n\n**Binary search** needs a **sorted** list. It checks the middle, then discards the half that cannot contain the target, repeating — O(log n). Halving 1,000,000 items reaches the answer in ~20 steps." },
+            { "kind": "example", "language": "python", "code": "def binary_search(a, target):\n    lo, hi = 0, len(a) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if a[mid] == target:\n            return mid\n        if a[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1", "explanation": "lo/hi bracket the search range. Each step compares the middle and discards half. Returns the index, or -1 if absent." }
+          ],
+          "exercises": [
+            {
+              "id": "dsa-linear-search",
+              "title": "Find the index",
+              "prompt": "Read n, then n integers (space-separated), then a target integer on its own line. Print the 0-based index of the first occurrence of the target, or -1 if it is not present.",
+              "language": "python",
+              "starter": "n = int(input())\nvalues = list(map(int, input().split()))\ntarget = int(input())\n# print the index of target in values, or -1\n",
+              "samples": [
+                { "id": "s1", "label": "found", "input": "5\n10 20 30 40 50\n30\n", "expectedOutput": "2" },
+                { "id": "s2", "label": "absent", "input": "4\n1 2 3 4\n9\n", "expectedOutput": "-1" },
+                { "id": "s3", "label": "first match", "input": "5\n7 7 7 7 7\n7\n", "expectedOutput": "0", "hidden": true }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "dsa-search-check",
+            "questions": [
+              { "id": "q1", "prompt": "What must be true to use binary search?", "choices": ["The list is sorted", "The list is short", "The list has no duplicates", "The list is numeric"], "answer": 0, "explanation": "Binary search relies on order to discard half the range each step; the list must be sorted." },
+              { "id": "q2", "prompt": "Roughly how many steps does binary search take on 1,000,000 sorted items?", "choices": ["About 1,000,000", "About 1,000", "About 20", "About 2"], "answer": 2, "explanation": "log2(1,000,000) ≈ 20, because each step halves the range." },
+              { "id": "q3", "prompt": "What is the time complexity of linear search?", "choices": ["O(1)", "O(log n)", "O(n)", "O(n^2)"], "answer": 2, "explanation": "Linear search may examine every element once, which is O(n)." }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

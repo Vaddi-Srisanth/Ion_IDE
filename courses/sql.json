@@ -1,0 +1,70 @@
+{
+  "id": "sql",
+  "title": "SQL Foundations",
+  "summary": "Query relational data with confidence: SELECT and WHERE, sorting, aggregation with GROUP BY, and joining tables — taught with worked queries and concept checks.",
+  "order": 50,
+  "prerequisites": [],
+  "chapters": [
+    {
+      "id": "querying",
+      "title": "Selecting and Filtering",
+      "concepts": [
+        {
+          "id": "select-where",
+          "title": "SELECT and WHERE",
+          "prerequisites": [],
+          "blocks": [
+            { "kind": "prose", "markdown": "A relational database stores data in **tables** of rows and columns. You read data with `SELECT`.\n\n```sql\nSELECT name, price\nFROM products\nWHERE price < 100\nORDER BY price DESC;\n```\n\n- `SELECT` chooses columns (`*` means all).\n- `FROM` names the table.\n- `WHERE` keeps only rows matching a condition.\n- `ORDER BY ... DESC` sorts the result (descending here).\n\nConditions combine with `AND`, `OR`, `NOT`, and compare with `= <> < <= > >=`, plus `LIKE` for patterns and `IN (...)` for sets." },
+            { "kind": "prose", "markdown": "**NULL** means *unknown*, not zero or empty. Comparisons with NULL are themselves unknown, so use `IS NULL` / `IS NOT NULL` rather than `= NULL`." }
+          ],
+          "exercises": [],
+          "assessment": {
+            "id": "sql-select-check",
+            "questions": [
+              { "id": "q1", "prompt": "Which clause removes rows that do not match a condition?", "choices": ["SELECT", "WHERE", "ORDER BY", "FROM"], "answer": 1, "explanation": "WHERE filters rows before they are returned; SELECT chooses columns." },
+              { "id": "q2", "prompt": "How do you test whether a column has no value?", "choices": ["col = NULL", "col == NULL", "col IS NULL", "col = ''"], "answer": 2, "explanation": "NULL means unknown, so you must use IS NULL / IS NOT NULL." }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "aggregation-joins",
+      "title": "Aggregation and Joins",
+      "concepts": [
+        {
+          "id": "group-by",
+          "title": "Aggregating with GROUP BY",
+          "prerequisites": ["select-where"],
+          "blocks": [
+            { "kind": "prose", "markdown": "Aggregate functions summarise many rows into one value: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`.\n\n`GROUP BY` computes one aggregate **per group**. `HAVING` filters groups (use it instead of `WHERE` for conditions on aggregates).\n\n```sql\nSELECT category, COUNT(*) AS items, AVG(price) AS avg_price\nFROM products\nGROUP BY category\nHAVING COUNT(*) > 5\nORDER BY avg_price DESC;\n```\n\nThis reports, for each category with more than five products, how many there are and their average price." }
+          ],
+          "exercises": [],
+          "assessment": {
+            "id": "sql-aggregate-check",
+            "questions": [
+              { "id": "q1", "prompt": "Which clause filters on an aggregate like COUNT(*) > 5?", "choices": ["WHERE", "HAVING", "ORDER BY", "GROUP BY"], "answer": 1, "explanation": "WHERE filters rows before grouping; HAVING filters the computed groups." },
+              { "id": "q2", "prompt": "What does COUNT(*) return?", "choices": ["The sum of a column", "The number of rows in the group", "The largest value", "The distinct values"], "answer": 1, "explanation": "COUNT(*) counts rows; SUM adds a numeric column." }
+            ]
+          }
+        },
+        {
+          "id": "joins",
+          "title": "Joining Tables",
+          "prerequisites": ["group-by"],
+          "blocks": [
+            { "kind": "prose", "markdown": "Related data lives in separate tables linked by **keys**. A `JOIN` combines rows across tables on a matching condition.\n\n```sql\nSELECT o.id, c.name, o.total\nFROM orders AS o\nINNER JOIN customers AS c ON c.id = o.customer_id\nWHERE o.total > 50;\n```\n\n- `INNER JOIN` keeps only rows that match in both tables.\n- `LEFT JOIN` keeps every left-table row, filling unmatched right columns with NULL.\n\nTable **aliases** (`orders AS o`) keep queries readable and disambiguate columns that share a name." }
+          ],
+          "exercises": [],
+          "assessment": {
+            "id": "sql-join-check",
+            "questions": [
+              { "id": "q1", "prompt": "An INNER JOIN returns...", "choices": ["Every row from the left table", "Only rows matching in both tables", "Every combination of rows", "Only unmatched rows"], "answer": 1, "explanation": "INNER JOIN keeps only rows with a match on the join condition in both tables." },
+              { "id": "q2", "prompt": "Which join keeps unmatched left-table rows with NULLs on the right?", "choices": ["INNER JOIN", "LEFT JOIN", "CROSS JOIN", "SELF JOIN"], "answer": 1, "explanation": "LEFT JOIN returns all left rows; right-side columns are NULL where there is no match." }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

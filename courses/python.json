@@ -1,0 +1,133 @@
+{
+  "id": "python",
+  "title": "Python Foundations",
+  "summary": "Start programming in Python: values, input and output, arithmetic, decisions and loops — each idea reinforced by a runnable exercise.",
+  "language": "python",
+  "order": 10,
+  "prerequisites": [],
+  "chapters": [
+    {
+      "id": "getting-started",
+      "title": "Getting Started",
+      "concepts": [
+        {
+          "id": "values-and-output",
+          "title": "Values and Output",
+          "prerequisites": [],
+          "blocks": [
+            { "kind": "prose", "markdown": "A **program** is a sequence of instructions the computer runs top to bottom. The most common first instruction is to *print* something to the screen.\n\nIn Python, `print(...)` writes its arguments followed by a newline. Text values are called **strings** and are written inside quotes." },
+            { "kind": "example", "language": "python", "code": "print(\"Hello, Ion!\")\nprint(\"Learning Python\")", "explanation": "Each print statement writes one line. Running this produces two lines of output." },
+            { "kind": "prose", "markdown": "Numbers are written without quotes. `print` can take several values separated by commas; it joins them with a single space.\n\n```python\nprint(\"Age:\", 21)   # Age: 21\n```" }
+          ],
+          "exercises": [
+            {
+              "id": "py-hello",
+              "title": "Greet the learner",
+              "prompt": "Print exactly two lines: first `Hello, world!`, then `I am learning Python`.",
+              "language": "python",
+              "starter": "# Write two print statements below\n",
+              "samples": [
+                { "id": "only", "label": "Expected output", "input": "", "expectedOutput": "Hello, world!\nI am learning Python" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "input-and-arithmetic",
+          "title": "Input and Arithmetic",
+          "prerequisites": ["values-and-output"],
+          "blocks": [
+            { "kind": "prose", "markdown": "`input()` reads one line the user types and returns it **as a string**. To do maths with it you must convert it to a number with `int(...)` (whole numbers) or `float(...)` (decimals).\n\nPython's arithmetic operators are `+ - * /`, plus `//` (integer division), `%` (remainder) and `**` (power)." },
+            { "kind": "example", "language": "python", "code": "n = int(input())\nprint(n * 2)\nprint(n ** 2)", "explanation": "If the input line is 5, this prints 10 then 25. `n * 2` doubles it; `n ** 2` squares it." },
+            { "kind": "prose", "markdown": "**Common pitfall:** `\"5\" + \"5\"` is `\"55\"` (string join), while `5 + 5` is `10`. Convert input before doing arithmetic." }
+          ],
+          "exercises": [
+            {
+              "id": "py-square",
+              "title": "Square a number",
+              "prompt": "Read a single integer from input and print its square.",
+              "language": "python",
+              "starter": "n = int(input())\n# print the square of n\n",
+              "samples": [
+                { "id": "s1", "label": "5 -> 25", "input": "5\n", "expectedOutput": "25" },
+                { "id": "s2", "label": "12 -> 144", "input": "12\n", "expectedOutput": "144" },
+                { "id": "s3", "label": "negative", "input": "-7\n", "expectedOutput": "49", "hidden": true }
+              ]
+            },
+            {
+              "id": "py-sum-two",
+              "title": "Sum of two numbers",
+              "prompt": "Read two integers, each on its own line, and print their sum.",
+              "language": "python",
+              "starter": "a = int(input())\nb = int(input())\n# print a + b\n",
+              "samples": [
+                { "id": "s1", "label": "3,4 -> 7", "input": "3\n4\n", "expectedOutput": "7" },
+                { "id": "s2", "label": "10,-2 -> 8", "input": "10\n-2\n", "expectedOutput": "8" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "control-flow",
+      "title": "Making Decisions and Repeating Work",
+      "concepts": [
+        {
+          "id": "conditionals",
+          "title": "Conditions with if / elif / else",
+          "prerequisites": ["input-and-arithmetic"],
+          "blocks": [
+            { "kind": "prose", "markdown": "Programs choose between paths using **comparisons** (`== != < <= > >=`) which evaluate to `True` or `False`.\n\nAn `if` statement runs its indented block only when its condition is true. `elif` adds more cases; `else` handles everything left over. **Indentation is significant in Python** — the indented lines belong to the branch." },
+            { "kind": "example", "language": "python", "code": "n = int(input())\nif n > 0:\n    print(\"positive\")\nelif n < 0:\n    print(\"negative\")\nelse:\n    print(\"zero\")", "explanation": "Exactly one branch runs. Input 0 prints `zero`; input -4 prints `negative`." }
+          ],
+          "exercises": [
+            {
+              "id": "py-even-odd",
+              "title": "Even or odd",
+              "prompt": "Read an integer. Print `even` if it is divisible by 2, otherwise print `odd`. (Hint: `n % 2 == 0`.)",
+              "language": "python",
+              "starter": "n = int(input())\n# print 'even' or 'odd'\n",
+              "samples": [
+                { "id": "s1", "label": "4 -> even", "input": "4\n", "expectedOutput": "even" },
+                { "id": "s2", "label": "7 -> odd", "input": "7\n", "expectedOutput": "odd" },
+                { "id": "s3", "label": "0 -> even", "input": "0\n", "expectedOutput": "even", "hidden": true }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "loops",
+          "title": "Repeating with for and range",
+          "prerequisites": ["conditionals"],
+          "blocks": [
+            { "kind": "prose", "markdown": "A `for` loop repeats a block once per item in a sequence. `range(a, b)` produces the integers from `a` up to **but not including** `b`.\n\n```python\nfor i in range(1, 4):\n    print(i)   # prints 1, 2, 3\n```\n\nAccumulate a result in a variable declared before the loop." },
+            { "kind": "example", "language": "python", "code": "total = 0\nfor i in range(1, 6):\n    total = total + i\nprint(total)", "explanation": "This adds 1+2+3+4+5 and prints 15. `total` starts at 0 and grows each iteration." }
+          ],
+          "exercises": [
+            {
+              "id": "py-sum-to-n",
+              "title": "Sum from 1 to n",
+              "prompt": "Read an integer n (n >= 1) and print the sum of all integers from 1 to n inclusive.",
+              "language": "python",
+              "starter": "n = int(input())\n# print 1 + 2 + ... + n\n",
+              "samples": [
+                { "id": "s1", "label": "5 -> 15", "input": "5\n", "expectedOutput": "15" },
+                { "id": "s2", "label": "1 -> 1", "input": "1\n", "expectedOutput": "1" },
+                { "id": "s3", "label": "100 -> 5050", "input": "100\n", "expectedOutput": "5050", "hidden": true }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "py-basics-check",
+            "questions": [
+              { "id": "q1", "prompt": "What does range(2, 5) produce?", "choices": ["2, 3, 4", "2, 3, 4, 5", "0, 1, 2, 3, 4", "3, 4, 5"], "answer": 0, "explanation": "range(a, b) includes a and stops before b, so range(2, 5) is 2, 3, 4." },
+              { "id": "q2", "prompt": "What is the value of \"5\" + \"5\" in Python?", "choices": ["10", "\"55\"", "An error", "\"10\""], "answer": 1, "explanation": "Both are strings, so + joins them into \"55\". Use int() to add them numerically." },
+              { "id": "q3", "prompt": "Which operator gives the remainder of a division?", "choices": ["//", "/", "%", "**"], "answer": 2, "explanation": "% is the modulo (remainder) operator; // is integer division and ** is power." }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

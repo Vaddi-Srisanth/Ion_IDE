@@ -1,0 +1,67 @@
+{
+  "id": "java",
+  "title": "Java Foundations",
+  "summary": "Write, compile and run real Java: classes and main, types, Scanner input, and control flow — each concept backed by a compiled exercise.",
+  "language": "java",
+  "order": 30,
+  "prerequisites": [],
+  "chapters": [
+    {
+      "id": "first-programs",
+      "title": "Classes, main and Output",
+      "concepts": [
+        {
+          "id": "structure-and-println",
+          "title": "Program Structure and println",
+          "prerequisites": [],
+          "blocks": [
+            { "kind": "prose", "markdown": "Java code lives inside **classes**. A runnable program has a `public static void main(String[] args)` method — execution starts there. `System.out.println(...)` prints a line.\n\nIn Ion's Java exercises the public class is named `Main`." },
+            { "kind": "example", "language": "java", "code": "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello, Ion!\");\n    }\n}", "explanation": "Define class Main, the main method, and print one line. Every statement ends with a semicolon and blocks use braces." },
+            { "kind": "prose", "markdown": "`println` adds a newline; `print` does not. Java is statically typed and compiled before it runs, so the compiler will catch many mistakes (like a missing semicolon) before execution." }
+          ],
+          "exercises": [
+            {
+              "id": "java-hello",
+              "title": "Print two lines",
+              "prompt": "Print `Hello, world!` then `Compiled with Java`.",
+              "language": "java",
+              "starter": "public class Main {\n    public static void main(String[] args) {\n        // print two lines here\n    }\n}",
+              "samples": [
+                { "id": "only", "label": "Expected output", "input": "", "expectedOutput": "Hello, world!\nCompiled with Java" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "scanner-and-arithmetic",
+          "title": "Reading Input with Scanner",
+          "prerequisites": ["structure-and-println"],
+          "blocks": [
+            { "kind": "prose", "markdown": "Read input with a `Scanner` over `System.in`. `nextInt()` reads one integer. Java's integer arithmetic uses `+ - * / %`; `/` on two ints is integer division." },
+            { "kind": "example", "language": "java", "code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        int n = in.nextInt();\n        System.out.println(n * n);\n    }\n}", "explanation": "Create a Scanner, read an int, print its square. Input 7 produces 49." }
+          ],
+          "exercises": [
+            {
+              "id": "java-sum-two",
+              "title": "Sum two integers",
+              "prompt": "Read two integers with Scanner and print their sum.",
+              "language": "java",
+              "starter": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        int a = in.nextInt();\n        int b = in.nextInt();\n        // print a + b\n    }\n}",
+              "samples": [
+                { "id": "s1", "label": "3 4 -> 7", "input": "3 4\n", "expectedOutput": "7" },
+                { "id": "s2", "label": "20 22 -> 42", "input": "20 22\n", "expectedOutput": "42", "hidden": true }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "java-basics-check",
+            "questions": [
+              { "id": "q1", "prompt": "Where does a Java program start running?", "choices": ["The first line of the file", "The main method", "The class declaration", "The first import"], "answer": 1, "explanation": "Execution begins in public static void main(String[] args)." },
+              { "id": "q2", "prompt": "What is 7 / 2 for two ints in Java?", "choices": ["3.5", "3", "4", "A compile error"], "answer": 1, "explanation": "Integer division truncates toward zero, so 7 / 2 is 3. Use double for 3.5." }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "id": "c",
+  "title": "C Programming Foundations",
+  "summary": "Learn how C turns source into a running program: structure, variables and types, formatted I/O, and control flow — with runnable, compiled exercises.",
+  "language": "c",
+  "order": 20,
+  "prerequisites": [],
+  "chapters": [
+    {
+      "id": "first-programs",
+      "title": "Your First C Programs",
+      "concepts": [
+        {
+          "id": "structure-and-printf",
+          "title": "Program Structure and printf",
+          "prerequisites": [],
+          "blocks": [
+            { "kind": "prose", "markdown": "Every C program starts executing at `main`. You `#include` headers to use library functions — `<stdio.h>` provides `printf` for output.\n\n`printf` writes formatted text. `\\n` is a newline escape. `main` returns an `int` status code (0 means success)." },
+            { "kind": "example", "language": "c", "code": "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello, Ion!\\n\");\n    return 0;\n}", "explanation": "Include stdio.h, define main, print one line, return success. C needs a semicolon after each statement and braces around the function body." },
+            { "kind": "prose", "markdown": "**Common pitfall:** forgetting the semicolon or the `\\n`. Unlike Python, whitespace and indentation do not affect meaning in C — braces and semicolons do." }
+          ],
+          "exercises": [
+            {
+              "id": "c-hello",
+              "title": "Print two lines",
+              "prompt": "Print `Hello, world!` on the first line and `Compiled with C` on the second.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    /* print two lines here */\n    return 0;\n}",
+              "samples": [
+                { "id": "only", "label": "Expected output", "input": "", "expectedOutput": "Hello, world!\nCompiled with C" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "variables-and-scanf",
+          "title": "Variables, Types and scanf",
+          "prerequisites": ["structure-and-printf"],
+          "blocks": [
+            { "kind": "prose", "markdown": "C is **statically typed**: every variable has a declared type. `int` holds whole numbers; `double` holds decimals. You read input with `scanf`, passing the **address** of a variable with `&`.\n\n`printf`/`scanf` use format specifiers: `%d` for `int`, `%lf` for `double` (read), `%f` to print a `double`." },
+            { "kind": "example", "language": "c", "code": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    printf(\"%d\\n\", n * n);\n    return 0;\n}", "explanation": "Declare n, read an integer into it with &n, then print its square. If the input is 6, the output is 36." }
+          ],
+          "exercises": [
+            {
+              "id": "c-square",
+              "title": "Square an integer",
+              "prompt": "Read one integer with scanf and print its square followed by a newline.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    /* print n squared */\n    return 0;\n}",
+              "samples": [
+                { "id": "s1", "label": "6 -> 36", "input": "6\n", "expectedOutput": "36" },
+                { "id": "s2", "label": "9 -> 81", "input": "9\n", "expectedOutput": "81" }
+              ]
+            },
+            {
+              "id": "c-sum-two",
+              "title": "Sum two integers",
+              "prompt": "Read two integers separated by whitespace and print their sum.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int a, b;\n    scanf(\"%d %d\", &a, &b);\n    /* print a + b */\n    return 0;\n}",
+              "samples": [
+                { "id": "s1", "label": "3 4 -> 7", "input": "3 4\n", "expectedOutput": "7" },
+                { "id": "s2", "label": "100 -58 -> 42", "input": "100 -58\n", "expectedOutput": "42", "hidden": true }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "c-basics-check",
+            "questions": [
+              { "id": "q1", "prompt": "Why does scanf need &n to read into an int n?", "choices": ["To copy n by value", "To pass the address so scanf can store into n", "To convert n to a string", "It is optional"], "answer": 1, "explanation": "scanf must write to your variable, so it needs the variable's address (&n), not its value." },
+              { "id": "q2", "prompt": "Which format specifier prints an int with printf?", "choices": ["%f", "%s", "%d", "%lf"], "answer": 2, "explanation": "%d prints an int. %f prints a double, %s a string." },
+              { "id": "q3", "prompt": "What does main returning 0 conventionally mean?", "choices": ["An error occurred", "Success", "Nothing", "The program loops"], "answer": 1, "explanation": "A 0 exit status conventionally signals successful completion." }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
