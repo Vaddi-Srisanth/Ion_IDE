@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
-import { makePracticeScratch, runPracticeBatch } from '../src/main/practice/execute-samples'
+import { makeRunScratch, runSampleBatch } from '../src/main/run-console/sample-runner'
 import { defaultRunLimits } from '../src/main/runner'
 
 const examples = [
@@ -42,7 +42,7 @@ test('practice runs standalone local toolchains and keeps stderr out of answers'
     await t.test(name, async (context) => {
       const path = join(folder, 'unrelated-project', name)
       await writeFile(path, 'The runner must use the approved source snapshot.')
-      const results = await runPracticeBatch(path, source, ['6\n', '17\n'], async () => true, new AbortController().signal)
+      const results = await runSampleBatch(path, source, ['6\n', '17\n'], async () => true, new AbortController().signal)
       if (results[0].status === 'missing-toolchain') {
         assert.match(results[0].message, /local|install/i)
         return context.skip(results[0].message)
@@ -65,7 +65,7 @@ fs.writeFileSync('marker', 'used', { flag: 'wx' })
 console.log(input)
 `
   let checks = 0
-  const results = await runPracticeBatch('/answers/answer.js', source, ['first\n', 'second\n', 'third\n'],
+  const results = await runSampleBatch('/answers/answer.js', source, ['first\n', 'second\n', 'third\n'],
     async () => ++checks <= 4, new AbortController().signal)
   if (results[0].status === 'missing-toolchain') return t.skip(results[0].message)
   assert.deepEqual(results.map(({ status }) => status), ['success', 'success', 'rejected'])
@@ -73,7 +73,7 @@ console.log(input)
 })
 
 test('practice terminates a batch that exceeds its combined output budget', async (t) => {
-  const results = await runPracticeBatch('/answers/answer.js',
+  const results = await runSampleBatch('/answers/answer.js',
     `process.stdout.write('x'.repeat(${defaultRunLimits.outputBytes + 1024}))`, ['', ''],
     async () => true, new AbortController().signal)
   if (results[0].status === 'missing-toolchain') return t.skip(results[0].message)
@@ -85,7 +85,7 @@ test('stopping a live practice sample reaps the process and clears its scratch f
   const folder = await mkdtemp(join(tmpdir(), 'ion practice cancel '))
   const marker = join(folder, 'started.json')
   const stop = new AbortController()
-  const job = runPracticeBatch('/answers/answer.js', `
+  const job = runSampleBatch('/answers/answer.js', `
 const fs = require('node:fs')
 fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({ pid: process.pid, cwd: process.cwd() }))
 setInterval(() => {}, 1000)
@@ -122,7 +122,7 @@ setInterval(() => {}, 1000)
 test('practice cleanup preserves a replacement at the temporary directory name', async t => {
   const pool = await mkdtemp(join(tmpdir(), 'ion-practice-ownership-'))
   t.after(() => rm(pool, { recursive: true, force: true }))
-  const scratch = await makePracticeScratch(join(pool, 'case-'))
+  const scratch = await makeRunScratch(join(pool, 'case-'))
   await rename(scratch.path, join(pool, 'original'))
   await mkdir(scratch.path)
   await writeFile(join(scratch.path, 'keep.txt'), 'external data')

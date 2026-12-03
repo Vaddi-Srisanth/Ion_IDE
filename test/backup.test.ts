@@ -19,7 +19,7 @@ import { RecoveryStore } from '../src/main/recovery'
 import { LearningService } from '../src/main/learning'
 import { ThemeStore } from '../src/main/themes'
 import { PracticeStore } from '../src/main/practice/store'
-import { runPracticeBatch } from '../src/main/practice/execute-samples'
+import { runSampleBatch } from '../src/main/run-console/sample-runner'
 import { ProjectRepository } from '../src/main/projects/repository'
 import { unavailableTest } from '../src/main/projects/evidence'
 import { EditorSessionStore } from '../src/main/editor-session'
@@ -165,7 +165,7 @@ if (process.env.ION_RESTORE_CRASH_CHILD) {
       return store.submit(problem.id, attempt.id, async (path, inputs, _revision, hash) => {
         const text = await readFile(path, 'utf8')
         assert.equal(hash, sha256(text))
-        return runPracticeBatch(path, text, inputs, async () => sha256(await readFile(path)) === hash, signal)
+        return runSampleBatch(path, text, inputs, async () => sha256(await readFile(path)) === hash, signal)
       }, signal)
     }
 

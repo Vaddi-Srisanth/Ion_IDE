@@ -1212,8 +1212,8 @@ async function runPracticeSamples(
       return current !== undefined && revision(current.stats) === sourceRevision
     }
     if (language === 'c' && !expectedHash) return await runner.runSamples(path, inputs, stillCurrent, signal, source.text)
-    const { runPracticeBatch } = await import('./run-console')
-    return await runPracticeBatch(path, source.text, inputs, stillCurrent, signal)
+    const { runSampleBatch } = await import('./run-console')
+    return await runSampleBatch(path, source.text, inputs, stillCurrent, signal)
   } catch (error) {
     return [signal.aborted ? cancelledRun() : rejectedRun(error instanceof Error ? error.message : 'Unable to start the run.')]
   }
