@@ -33,7 +33,14 @@ Updated continuously. Status legend: ✅ done+verified · 🔶 in progress · �
 - [x] 1b — preserve the editor run-samples engine (`run-console/sample-runner.ts`), decoupled from practice. (`27904c8`)
 - [x] **1b-0 — relocated the general compiler-diagnostics parser** to `run-console/compiler-diagnostics.ts` (+ shared `diagnostics.ts` types); repointed `projects/suite.ts`; 8/8 projects tests green. Legacy `learning/diagnostics.ts` left as-is (deleted wholesale next).
   The learning-lens classifier (`diagnose`, `packDiagnostics`, `ClassifiedDiagnostic`) is learning-specific and is removed with learning.
-- [ ] 1b-1 — remove learning-lens: `App.tsx`, `Problems.tsx`, `explanations/{context,session}.ts` (drop the `lesson` action), `index.ts` (`observesLearning`, run feedback), `contracts.ts` (`LearningFeedback`, `learningLens`).
+- [ ] 1b-1+1b-2+1b-3 — **atomic learning+practice deletion** (one green transition; sites mapped). Delete `src/main/{learning,practice}/*`, `src/renderer/{learning,practice}/*`, `src/shared/{learning,learning-packs,practice}.ts`, obsolete `learning-*`/`practice-*` tests. Then fix the cascade:
+  - `contracts.ts`: `OptionalPanel`→`'projects'`, `WorkspaceMode`→`'free'|'projects'`, drop `learningLens`, `learning?: LearningFeedback`, and the `learning`/`learningPacks`/`practice` bridges; repoint `CompilerProblem` import to `./diagnostics`.
+  - `index.ts`: remove stores+`observesLearning` (≈409–431), learning IPC (≈2566–2657) incl. `withLearning`/`learningLesson` helpers, practice IPC + `judgePractice`/`practiceRun`/`practiceProgress`/`runPracticeSamples` (≈2713–2769, `stop-run`), run-result learning feedback (≈1159–1170), `learningLens` reads (≈416,1562–1563,2880–2885), `panel==='learn'|'practice'` branches (≈422,478,485,548–566,583,888,2643,2714,2748), imports (18,144), drains (569,1237).
+  - `preload/index.ts`: drop learning/practice bridge groups.
+  - `backup/{profile,restore}.ts` + `shared/backup.ts`: drop `learning`/`practice` categories (preserve other categories' guarantees).
+  - `explanations/{context,session}.ts`: drop the `lesson` action + pack-format import. `profile-export.ts`: drop learning export. `preferences.ts`/`Dialogs.tsx`: drop `learningLens`. `onboarding/Onboarding.tsx`: default mode off `'learn'`. `Problems.tsx`: drop learning-lens.
+  - `scripts/build.mjs`: drop `learning`/`practice` esbuild entries + catalog compile/copy + `./judge.cjs` resolve.
+  - Fix remaining tests (`backup`, `explanation-context`, `languages`, `profile-export`, `service-lifecycle`).
 - [ ] 1b-2 — delete `src/main/learning/*`, `src/renderer/learning/*`, `src/shared/learning*.ts`, `learning-*` IPC, preload bridges, esbuild entries + catalog compile; retire `learn` mode; drop obsolete learning tests.
 - [ ] 1b-3 — remove offline practice (catalog/store/judge/index/UI/`practice-*` IPC/backup category); retire `practice` mode; keep the sample-runner engine + Monaco.
 - [ ] 1b-4 — prune unused deps/dead exports; clean activity bar, welcome, command palette; typecheck + targeted regression green; push checkpoint.
