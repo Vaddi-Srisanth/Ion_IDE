@@ -17,9 +17,10 @@ This is **not** an incremental update. It retires the legacy offline Learn/Pract
 - Development branch: **`ion-0.12.0-dev`** (this branch).
 - Target deliverables: `Ion-IDE-0.12.0-mac-arm64.dmg`, `Ion-IDE-0.12.0-windows-x64-setup.exe` (matching versions, paired, per AGENTS.md).
 
-## Open decisions needing your input (before implementation)
+## Resolved decisions (maintainer, 4 December 2026)
 
-1. **Content host** — a dedicated **branch** in `Vaddi-Srisanth/Ion_IDE` (e.g. `ion-learn-content`) vs a **separate public repo** (e.g. `Vaddi-Srisanth/Ion_Learn`). Recommendation: separate repo (clean history, independent releases, own license). Served via GitHub Raw / Releases (free, no paid hosting).
-2. **GitHub Copilot Chat** — there is **no officially supported third-party interface** for Copilot *Chat* (the official `copilot-language-server` covers completions only). So Chat ships fully on **custom OpenAI-compatible providers**; Copilot stays completions-only unless/until an official Chat interface is available. Confirm this constraint is acceptable.
-3. **Diagrams in content** — to stay lightweight, lessons author diagrams as **pre-rendered SVG/images shipped with content** (no runtime diagram engine). Optional lazy `mermaid` only if you want author-side live diagrams. Recommendation: SVG/images.
-4. **Versioning/sequencing** — ship the full scope as 0.12.0, or split (Learn in 0.12.0, app-wide Chat in 0.13.0). Recommendation: one 0.12.0, phased internally (see roadmap).
+1. **Content host** — a dedicated **branch inside `Vaddi-Srisanth/Ion_IDE`** (one repo; e.g. `ion-learn-content`), served free via GitHub Raw/Releases. No separate repo, no paid hosting.
+2. **Positioning** — Ion is repositioned from **"offline-first"** to **"lightweight"**. Core coding still works offline, but Learn and AI Chat are online; "lightweight, powerful IDE" is the headline identity. Update taglines/docs/marketing accordingly.
+3. **Scope** — ship the full scope as **one 0.12.0**, phased internally per the roadmap.
+4. **Diagrams** — lessons author diagrams as **pre-rendered SVG/images shipped with content** (no runtime diagram engine), to stay lightweight.
+5. **GitHub Copilot Chat** — no officially supported third-party interface exists (official `copilot-language-server` covers completions only), so **AI Chat ships on custom OpenAI-compatible providers**; Copilot stays completions-only unless/until an official Chat interface appears.

@@ -2867,6 +2867,11 @@ void app.whenReady().then(async () => {
       throw new Error('Ion stopped before opening your editor because restore repair could not finish. Quit Ion and keep both versions. Copy the entire profile before manual repair. Restore journals and original files are in .ion-restores; verified rollback archives are in .ion-backups. Profile: ' + app.getPath('userData') + '\n\n' + (error instanceof Error ? error.message : String(error)), { cause: error })
     }
   }
+  // 0.12.0 retires the offline Learn/Practice system. Archive any prior
+  // learning/practice data once before the new online Ion Learn starts.
+  await import('./learn/legacy-migration')
+    .then(({ archiveLegacyLearningData }) => archiveLegacyLearningData(app.getPath('userData')))
+    .catch(() => undefined)
   preferences = new PreferenceStore(join(app.getPath('userData'), 'preferences.json'))
   recovery = new RecoveryStore(join(app.getPath('userData'), 'recovery'))
   editorSession = new EditorSessionStore(join(app.getPath('userData'), 'editor-session.json'))
