@@ -30,12 +30,12 @@ Updated continuously. Status legend: ✅ done+verified · 🔶 in progress · �
 
 - [x] 1a — one-time data-safe migration of `learning.json`/`learning-library/`/`practice/` → `legacy-learning-backup/<ts>/`; version → 0.12.0; migration tests.
 - [x] 1a-hardening — copy→verify→delete (verify backup before removing originals); resumable after interruption (stale staging cleaned); ENOSPC-safe (never delete on copy failure); downgrade-safe; repeated-launch idempotent; 5 tests.
-- [ ] 1b — delete `src/renderer/learning/*`, `src/renderer/practice/*` (incl. `*Walkthrough.tsx`).
-- [ ] 1b — remove `learning-*` + `practice-*` IPC handlers and preload bridges.
-- [ ] 1b — untangle `src/shared/contracts.ts` (modes/bridges), `src/main/backup/{profile,restore}.ts`, `src/main/run-console/index.ts`.
-- [ ] 1b — delete `src/main/learning/*`, `src/shared/learning*.ts`, offline practice catalog; **keep** `runner`/`run-console`/judge test-eval engine + Monaco.
-- [ ] 1b — prune unused deps/dead exports; retire `learn`/`practice` workspace modes; clean `App.tsx`, activity bar, welcome, command palette.
-- [ ] 1b — typecheck + targeted regression green; push checkpoint.
+- [x] 1b — preserve the editor run-samples engine (`run-console/sample-runner.ts`), decoupled from practice. (`27904c8`)
+- [ ] **1b-0 — relocate the general compiler-diagnostics parser.** `compilerProblems` (+ `CompilerProblem`/`DiagnosticSeverity` types) lives in `learning/diagnostics.ts` but is **core infra** used by `projects/suite.ts` to locate compile-error positions in project test evidence. Move it to a neutral module (`run-console/compiler-diagnostics.ts` + shared types) and repoint `projects/suite.ts`, **before** deleting learning. Green intermediate (learning still present). The learning-lens classifier (`diagnose`, `packDiagnostics`, `ClassifiedDiagnostic`) is learning-specific and is removed with learning.
+- [ ] 1b-1 — remove learning-lens: `App.tsx`, `Problems.tsx`, `explanations/{context,session}.ts` (drop the `lesson` action), `index.ts` (`observesLearning`, run feedback), `contracts.ts` (`LearningFeedback`, `learningLens`).
+- [ ] 1b-2 — delete `src/main/learning/*`, `src/renderer/learning/*`, `src/shared/learning*.ts`, `learning-*` IPC, preload bridges, esbuild entries + catalog compile; retire `learn` mode; drop obsolete learning tests.
+- [ ] 1b-3 — remove offline practice (catalog/store/judge/index/UI/`practice-*` IPC/backup category); retire `practice` mode; keep the sample-runner engine + Monaco.
+- [ ] 1b-4 — prune unused deps/dead exports; clean activity bar, welcome, command palette; typecheck + targeted regression green; push checkpoint.
 
 ## Open risks / watch
 
