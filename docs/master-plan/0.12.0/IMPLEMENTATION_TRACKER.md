@@ -10,7 +10,7 @@ Updated continuously. Status legend: ✅ done+verified · 🔶 in progress · �
 | Phase | Status | Notes |
 | --- | --- | --- |
 | 1. Remove legacy Learn/Practice | ✅ | Done. Online-ready migration + full learning/practice removal; core infra preserved; full unit suite green (544/0, 33 Windows-only skips). |
-| 2. Online content platform | ⬜ | Content branch + signed manifest + client/cache/verify. |
+| 2. Online content platform | ✅ (code) | Content model, Ed25519-signed + SHA-256-verified manifest, hardened client, integrity cache, local progress store, exercise grader, signing pipeline. 21 tests. IPC wiring lands with Phase 3 UI. **Maintainer step:** generate the production signing key (keygen script) and replace the dev public key in `content-key.ts`; author + publish the `ion-learn-content` branch. |
 | 3. Three-pane Learn workspace | ⬜ | Tutor / editor+tests / concepts. |
 | 4. App-wide streaming AI Chat | ⬜ | Reuse vault + streaming explain foundation. |
 | 5. Visual overhaul | ⬜ | Design-token layer across the shell. |
