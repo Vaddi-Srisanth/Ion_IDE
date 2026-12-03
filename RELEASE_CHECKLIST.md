@@ -1,8 +1,8 @@
 # Release checklist
 
-## v0.11.0 qualification — 1 December 2026 (draft; pending approval)
+## v0.11.0 qualification and publication — 3 December 2026 (published)
 
-Audited head `0ad86da`. Qualified in [draft PR #1](https://github.com/Vaddi-Srisanth/Ion_IDE/pull/1); [qualification report](docs/releases/0.11.0-qualification.md).
+Audited head `0ad86da`; merged to `main` as `7ce92f5` via [PR #1](https://github.com/Vaddi-Srisanth/Ion_IDE/pull/1); [qualification report](docs/releases/0.11.0-qualification.md). Published at [v0.11.0](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/tag/v0.11.0) with maintainer approval.
 
 - [x] Audit corrections preserved: staged-ZIP updater removed (released NSIS path kept), unauthorized in-app LeetCode removed, offline Learn/Practice restored, Copilot device-flow/inline/canonical-path fixes, installer-cache identity bound to full asset identity, `cross-spawn`/`glob` patched.
 - [x] Typecheck and production build pass locally at `0ad86da`.
@@ -14,8 +14,8 @@ Audited head `0ad86da`. Qualified in [draft PR #1](https://github.com/Vaddi-Sris
 - [x] **macOS signing decision:** ad-hoc (maintainer decision, 1 December 2026) — no Developer ID Application certificate is available; this matches how 0.10.0 shipped as a preview (ad-hoc, unnotarized; Gatekeeper warns once). Trusted signing/notarization deferred to a future release.
 - [x] **macOS release DMG ready** (ad-hoc) from `0ad86da`: SHA-256 `12cb379f437d44f67a9b96e41d64fae9751e5841207af4db7865fc31fb6b2fbc`, v0.11.0, verified LeetCode-free.
 - [x] **Account session (maintainer-confirmed, 1 December 2026):** live Copilot authorization + autocomplete, completion/sign-in **cancellation**, **sign-out**, and **custom-provider** live key + Test connection + scoped suggestions all passed.
-- [ ] **Windows release installer:** build `Ion-IDE-0.11.0-windows-x64-setup.exe` on the native Windows CI from the merged revision and persist the artifact (unsigned, per 0.10.0; SmartScreen warns).
-- [ ] **Publish (needs explicit approval):** merge PR #1 into `main`, tag `v0.11.0`, upload both installers + `SHA256SUMS`, confirm the 0.10.0 updater discovers and installs 0.11.0, update the README download badges to 0.11.0.
+- [x] **Both installers built natively on CI** from the merged revision `7ce92f5` ([Desktop verification run 46721304118](https://github.com/Vaddi-Srisanth/Ion_IDE/actions/runs/46721304118), success): `Ion-IDE-0.11.0-mac-arm64.dmg` (139,770,620 bytes, SHA-256 `e068ee1a067d6abcd13bea9adafd1169ab9ff46c4ce7a50335378b61de12c709`) and `Ion-IDE-0.11.0-windows-x64-setup.exe` (120,223,187 bytes, SHA-256 `b3b34804b4df3547e33e286475725c0742aeaa357dd99d88b568021dc019f222`), both unsigned per 0.10.0. The only failing lane was the Windows process-tree benchmark, which hit a fixture timeout on the **0.10.0 baseline** measurement (environmental, not a candidate regression); all correctness lanes passed.
+- [x] **Published (maintainer-approved, 3 December 2026):** PR #1 merged to `main` (`7ce92f5`), tag `v0.11.0`, GitHub release carries both installers + `SHA256SUMS` with GitHub-computed digests matching. The live 0.10.0 updater resolves `v0.11.0` to **available** on both platforms (asset names, sizes and `sha256:` digests validated against `GET /releases/latest`). README download badges and checksum commands updated to 0.11.0.
 
 Manual assistive-technology review, SmartScreen/enterprise-policy behavior, and cold-cache/display-presentation timings remain separate gates.
 

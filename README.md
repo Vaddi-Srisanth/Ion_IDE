@@ -5,8 +5,8 @@
 *Write code. Understand your project. Ship faster.*
 
 <p align="center">
-  <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/Ion-IDE-0.10.0-mac-arm64.dmg"><img alt="Download Ion 0.10.0 for macOS (Apple Silicon)" src="https://img.shields.io/badge/macOS%20(Apple%20Silicon)-Download%20v0.10.0-16736E?style=for-the-badge&amp;labelColor=262D37&amp;logo=github&amp;logoColor=white"></a>
-  <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/Ion-IDE-0.10.0-windows-x64-setup.exe"><img alt="Download Ion 0.10.0 for Windows (x64 Preview)" src="https://img.shields.io/badge/Windows%20(x64%20Preview)-Download%20v0.10.0-315DAD?style=for-the-badge&amp;labelColor=262D37&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.11.0/Ion-IDE-0.11.0-mac-arm64.dmg"><img alt="Download Ion 0.11.0 for macOS (Apple Silicon)" src="https://img.shields.io/badge/macOS%20(Apple%20Silicon)-Download%20v0.11.0-16736E?style=for-the-badge&amp;labelColor=262D37&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.11.0/Ion-IDE-0.11.0-windows-x64-setup.exe"><img alt="Download Ion 0.11.0 for Windows (x64 Preview)" src="https://img.shields.io/badge/Windows%20(x64%20Preview)-Download%20v0.11.0-315DAD?style=for-the-badge&amp;labelColor=262D37&amp;logo=github&amp;logoColor=white"></a>
 </p>
 
 ![Ion IDE editing a C program with the workspace explorer, syntax highlighting, and editor tabs](docs/screenshots/editor.webp)
@@ -26,13 +26,13 @@ Ion is a personal project by Vaddi Srisanth for students and developers who want
 | --- | --- | --- | --- |
 | Edit, run, and step through code. | Inspect the local stack, structure, and entry points. | Connect compiler messages to offline lessons. | Try local challenges and revisit saved attempts. |
 
-The development branch is qualifying **0.11.0** with static setup, a fuller Project Lens overview, and optional custom inline completions. The installers above are the published **0.10.0** release. [Qualification report](docs/releases/0.11.0-qualification.md)
+The installers above are the published **0.11.0** release: static first-run setup, a fuller Project Lens overview, and provider-agnostic inline completions (GitHub Copilot or your own OpenAI-compatible key). [Qualification report](docs/releases/0.11.0-qualification.md)
 
 ## Download and install
 
-**Latest public release: Ion IDE 0.10.0.** The macOS Apple Silicon and Windows x64 installers include the editor and workspace foundation, Test Explorer, reviewed Git and GitHub workflows, offline Local Submit, and the optional learning and AI features described below. [Implementation tracker](docs/master-plan/ION_IMPLEMENTATION_TRACKER.md)
+**Latest public release: Ion IDE 0.11.0.** The macOS Apple Silicon and Windows x64 installers include the editor and workspace foundation, Test Explorer, reviewed Git and GitHub workflows, offline Local Submit, and the optional learning and AI features described below. [Implementation tracker](docs/master-plan/ION_IMPLEMENTATION_TRACKER.md)
 
-Download the installer above and the matching [SHA256SUMS](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.10.0/SHA256SUMS). [Version 0.10.0](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/tag/v0.10.0) includes both installers. On Windows, save your work, quit Ion and run Setup to upgrade your existing per-user installation. Ion checks the [latest GitHub release](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/latest) for a compatible installer. Native CI retains its build artifacts for 14 days and requires GitHub sign-in to access them.
+Download the installer above and the matching [SHA256SUMS](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/download/v0.11.0/SHA256SUMS). [Version 0.11.0](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/tag/v0.11.0) includes both installers. On Windows, save your work, quit Ion and run Setup to upgrade your existing per-user installation. Ion checks the [latest GitHub release](https://github.com/Vaddi-Srisanth/Ion_IDE/releases/latest) for a compatible installer. Native CI retains its build artifacts for 14 days and requires GitHub sign-in to access them.
 
 **Updating a Mac from 0.9.6.** Choose **Preferences → Updates → Check for Updates**, then click **Update available** to download the DMG. Save your work and quit Ion. Drag Ion IDE from the DMG into the Applications folder that holds your existing copy and choose **Replace**. Check both `/Applications` and `~/Applications` if you are unsure which folder you used. From 0.9.7 onward, **Install and Restart** protects unsaved work during an in-place update. [Update and recovery details](docs/UPDATES.md)
 
@@ -49,10 +49,10 @@ The macOS application in the disk image is ad-hoc signed and unnotarized. Gateke
 
 Run the command for your platform in the folder containing the installer. Compare the result with the line for that exact filename in `SHA256SUMS`.
 
-| Platform | Command for 0.10.0 |
+| Platform | Command for 0.11.0 |
 | --- | --- |
-| macOS | `shasum -a 256 Ion-IDE-0.10.0-mac-arm64.dmg` |
-| Windows PowerShell | `Get-FileHash .\Ion-IDE-0.10.0-windows-x64-setup.exe -Algorithm SHA256` |
+| macOS | `shasum -a 256 Ion-IDE-0.11.0-mac-arm64.dmg` |
+| Windows PowerShell | `Get-FileHash .\Ion-IDE-0.11.0-windows-x64-setup.exe -Algorithm SHA256` |
 
 ### Language tools
 
@@ -141,7 +141,7 @@ The catalog covers C, C++, Java, Python, JavaScript, TypeScript, Go, Rust, Swift
 - **Make it yours.** Sixteen built-in palettes include two high-contrast options. Open **Preferences → Appearance → Browse Themes** or **Color Theme** in the command palette. Search, preview, favorite, and apply themes offline. Cancel restores the current selection. Automatic appearance, local JSON import/export, and Minimal and Full Mode remain available.
 - **Plan locally or online.** Write a plan offline or request a reviewable specification through an optional HTTPS OpenAI-compatible provider with your own key. Ion asks before sending the project description. The planner proposes milestones and test definitions for review. You write the code.
 - **Ask, learn, and edit with review.** Optional Tutor and Project Lens requests show the selected context, provider, model, and payload size before native send approval. AI Edit displays a line diff and applies only an exact reviewed excerpt to the unsaved buffer; it does not save, run, or edit outside that selection. No background AI or agent execution. Suggestions can be edited and selected into the existing roadmap as Not Started milestones. [Scope and verification](ION_AI_PROVIDER_INTEGRATION.md)
-- **Inline completions *(0.11.0 candidate)*.** Optional GitHub Copilot uses the official Language Server on Apple Silicon macOS and Windows x64. A custom OpenAI-compatible provider uses a key stored by the desktop app. Ion asks before enabling a provider for a workspace. Extra file context is off by default and uses bounded saved excerpts from eligible open files in that workspace. [Qualification report](docs/releases/0.11.0-qualification.md)
+- **Inline completions.** Optional GitHub Copilot uses the official Language Server on Apple Silicon macOS and Windows x64. A custom OpenAI-compatible provider uses a key stored by the desktop app. Ion asks before enabling a provider for a workspace. Extra file context is off by default and uses bounded saved excerpts from eligible open files in that workspace. [Qualification report](docs/releases/0.11.0-qualification.md)
 - **Practice on external sites.** LeetCode sign-in, run, and submission take place on its website. Ion’s Practice Lab runs local challenges offline. [LeetCode](https://leetcode.com/problemset/)
 - **Update when you choose.** Opt-in GitHub checks, streamed checksum-verified downloads, a single local installer cache, and **Install and Restart** at the existing app location. Unsaved-change protection and local profiles remain intact. Operating-system security approval can still be required.
 - **Remember Run approval optionally.** In a single-file Run confirmation, choose **Trust this folder for future single-file Runs** to avoid repeated prompts in your own workspace. Revoke it in Preferences → Run Console. Project builds, tests, notebooks and Git retain separate approval.
