@@ -11,7 +11,7 @@ Updated continuously. Status legend: ✅ done+verified · 🔶 in progress · �
 | --- | --- | --- |
 | 1. Remove legacy Learn/Practice | ✅ | Done. Online-ready migration + full learning/practice removal; core infra preserved; full unit suite green (544/0, 33 Windows-only skips). |
 | 2. Online content platform | ✅ | Content model, Ed25519-signed + SHA-256-verified manifest, hardened client, integrity cache, local progress store, exercise grader, signing pipeline (21 tests). **Production signing key generated** (private key at `~/.ion-learn-signing/`, 0600, outside repo; public key shipped in `content-key.ts`, keyId `ion-learn-202612`). **`ion-learn-content` branch is live** with 5 genuine foundation courses (Python, C, Java, DSA, SQL; 12 graded exercises) — verified signature-valid and digest-matching via the real GitHub Raw URL. IPC wiring lands with Phase 3 UI. |
-| 3. Three-pane Learn workspace | ⬜ | Tutor / editor+tests / concepts. |
+| 3. Three-pane Learn workspace | ✅ (core) | Learn IPC bridge wired; three-pane `LearnWorkspace` (Tutor · exercise editor+run+per-sample results · concept material + assessments), catalog + concept nav, progress/bookmarks, resizable/collapsible panes, offline state, consent-gated isolated exercise runs. Activity-bar entry restored. Build/typecheck/suite green. **Remaining polish:** Tutor pane becomes the real AI chat (Phase 4); exercise editor upgrades textarea→Monaco (Phase 5). |
 | 4. App-wide streaming AI Chat | ⬜ | Reuse vault + streaming explain foundation. |
 | 5. Visual overhaul | ⬜ | Design-token layer across the shell. |
 | 6. Hardening + paired verification | ⬜ | macOS ARM64 + Windows x64, benchmarks, upgrade/security. |
