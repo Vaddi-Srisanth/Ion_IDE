@@ -1,0 +1,14 @@
+Ion Learn content
+Copyright (c) Ion IDE
+
+This is original educational material authored for Ion IDE's "Ion Learn"
+feature. It is licensed under the Creative Commons Attribution-ShareAlike 4.0
+International License (CC BY-SA 4.0).
+
+You are free to share and adapt this material for any purpose, provided you give
+appropriate credit ("Ion Learn, Ion IDE") and distribute your contributions
+under the same license. Full text: https://creativecommons.org/licenses/by-sa/4.0/
+
+The course content is delivered online and integrity-protected: an Ed25519
+signature over the manifest (verified against a public key shipped in the app)
+plus a per-file SHA-256 + size. See README.md.
