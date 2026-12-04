@@ -406,6 +406,12 @@ type LearnServices = { client: InstanceType<typeof import('./learn/content-clien
 let learnServices: Promise<LearnServices> | undefined
 let learnRun: AbortController | null = null
 let learnRunConsent = false
+
+let chatManager: Promise<InstanceType<typeof import('./chat/session').ChatSessionManager>> | undefined
+const chat = () => chatManager ??= (async () => {
+  const [{ ChatSessionManager }, { streamChat }, vault] = await Promise.all([import('./chat/session'), import('./chat/provider'), providerVault()])
+  return new ChatSessionManager(join(app.getPath('userData'), 'chat'), (turns, onDelta, signal) => streamChat(vault, turns, onDelta, signal))
+})()
 const learn = () => learnServices ??= (async (): Promise<LearnServices> => {
   const [{ LearnContentCache }, { LearnContentClient }, { LearnProgressStore }, { contentPublicKey }] = await Promise.all([
     import('./learn/content-cache'), import('./learn/content-client'), import('./learn/progress-store'), import('./learn/content-key'),
@@ -2494,6 +2500,14 @@ function registerIpc(): void {
       return await runLearnExercise(runSampleBatch, String(exerciseId), '/' + filename, source, cases, stillCurrent, controller.signal)
     } finally { if (learnRun === controller) learnRun = null }
   })
+  handle('chat-provider-status', async () => (await import('./chat/provider')).chatProviderStatus(await providerVault()))
+  handle('chat-list', async () => (await chat()).list())
+  handle('chat-open', async (_target, id) => (await chat()).open(String(id)))
+  handle('chat-start', async () => (await chat()).start())
+  handle('chat-rename', async (_target, id, title) => (await chat()).rename(String(id), String(title)))
+  handle('chat-remove', async (_target, id) => (await chat()).remove(String(id)))
+  handle('chat-cancel', async (_target, id) => (await chat()).cancel(String(id)))
+  handle('chat-send', async (target, request) => (await chat()).send(request, (event) => { if (target === window && !target.isDestroyed()) target.webContents.send('ion:chat-stream', event); }))
   handle('projects-open', async (target, root) => (await activeProjects(target)).open(target, root))
   handle('projects-save', async (target, root, spec, token) => (await activeProjects(target)).save(target, root, spec, token))
   handle('projects-approve', async (target, root, id, token) => (await activeProjects(target)).approve(target, root, id, token))

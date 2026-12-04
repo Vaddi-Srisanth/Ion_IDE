@@ -257,6 +257,17 @@ const bridge: IonBridge = {
   trashEntry: (path) => ipcRenderer.invoke('ion:trash-entry', path),
   copyPath: (path) => ipcRenderer.invoke('ion:copy-path', path),
   revealInFolder: (path) => ipcRenderer.invoke('ion:reveal-in-folder', path),
+  chat: {
+    providerStatus: () => ipcRenderer.invoke('ion:chat-provider-status'),
+    list: () => ipcRenderer.invoke('ion:chat-list'),
+    open: (id) => ipcRenderer.invoke('ion:chat-open', id),
+    start: () => ipcRenderer.invoke('ion:chat-start'),
+    send: (request) => ipcRenderer.invoke('ion:chat-send', request),
+    cancel: (id) => ipcRenderer.invoke('ion:chat-cancel', id),
+    remove: (id) => ipcRenderer.invoke('ion:chat-remove', id),
+    rename: (id, title) => ipcRenderer.invoke('ion:chat-rename', id, title),
+    onStream: (callback) => subscribe('ion:chat-stream', callback),
+  },
   learn: {
     catalog: () => ipcRenderer.invoke('ion:learn-catalog'),
     course: (id) => ipcRenderer.invoke('ion:learn-course', id),

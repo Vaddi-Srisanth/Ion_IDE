@@ -1,4 +1,5 @@
 import type { BackupBridge } from './backup'
+import type { ChatBridge } from './chat'
 import type { CompilerProblem } from './diagnostics'
 import type { LearnBridge } from './learn'
 import type { ProjectsBridge } from './projects'
@@ -191,6 +192,7 @@ export interface IonBridge {
     export(id: string): Promise<boolean>
     create(theme: ThemeDefinition): Promise<ThemeSummary>
   }
+  chat: ChatBridge
   learn: LearnBridge
   projects: ProjectsBridge
   projectLens: import('./project-lens').ProjectLensBridge
