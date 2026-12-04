@@ -9,7 +9,6 @@ import { isWithin, sourceControlPathKey } from './paths';
 import { Welcome } from './Welcome';
 import { Onboarding } from './onboarding/Onboarding';
 import type { CompilerProblem } from '../shared/diagnostics';
-import type { ChatContextRef } from '../shared/chat';
 import type { ProblemMarker, ProblemRow } from './Problems';
 import type { ThemeData } from '../shared/themes';
 import { documentFormat } from '../shared/viewers';
@@ -268,7 +267,6 @@ export function App() {
   const [treeRevision, setTreeRevision] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatSeed, setChatSeed] = useState<ChatContextRef | null>(null);
   const explanationOpening = useRef(false);
   const explanationMode = useRef(mode);
   explanationMode.current = mode;
@@ -1750,8 +1748,8 @@ export function App() {
     }
     const module = panelContent.module;
     switch (module.mode) {
-      case 'learn': return <module.Component bridge={bridge.learn} onClose={() => setAuxiliaryVisible(false)}
-        onAskTutor={(context: ChatContextRef) => { setChatSeed(context); setChatOpen(true); }}
+      case 'learn': return <module.Component bridge={bridge.learn} chat={bridge.chat} onClose={() => setAuxiliaryVisible(false)}
+        onConfigureProvider={() => setDialog({ kind: 'settings' })}
         settings={settings} activeTheme={displayTheme} accentColor={appearance.accentColor}/>;
       case 'projects': return <module.Component onExplain={(action: ExplanationAction, project: NonNullable<ExplanationRequest['project']>) => void openExplanation({ purpose: 'project-lens', action, project,
         question: action === 'health' ? 'Identify evidence-based potential issues and suggestions. Clearly state uncertainty; do not claim a verified vulnerability or score.'
@@ -2164,7 +2162,7 @@ export function App() {
         onConfirm={async () => { if (await documents.reload(dialog.id)) setDialog(null); }} onClose={() => setDialog(null)}/>}
       {chatOpen && <Suspense fallback={null}>
         <div className="chat-drawer">
-          <ChatPanel bridge={bridge.chat} availableContext={availableChatContext} seedContext={chatSeed}
+          <ChatPanel bridge={bridge.chat} availableContext={availableChatContext}
             onClose={() => setChatOpen(false)} onConfigureProvider={() => { setChatOpen(false); setDialog({ kind: 'settings' }); }}/>
         </div>
       </Suspense>}

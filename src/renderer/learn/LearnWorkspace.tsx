@@ -5,8 +5,10 @@ import type {
 import { emptyLearnProgress } from '../../shared/learn';
 import type { Settings } from '../../shared/contracts';
 import type { ThemeData } from '../../shared/themes';
+import type { ChatBridge } from '../../shared/chat';
 import MarkdownPreview from '../markdown/MarkdownPreview';
 import LearnCodeEditor from './LearnCodeEditor';
+import LearnTutor from './LearnTutor';
 import { Icon } from '../icons';
 import './learn.css';
 
@@ -22,10 +24,11 @@ function findConcept(course: LearnCourse, conceptId: string): Located | undefine
   return undefined;
 }
 
-export function LearnWorkspace({ bridge, onClose, onAskTutor, settings, activeTheme, accentColor }: {
+export function LearnWorkspace({ bridge, chat, onClose, onConfigureProvider, settings, activeTheme, accentColor }: {
   bridge: Bridge;
+  chat: ChatBridge;
   onClose(): void;
-  onAskTutor?(context: { kind: 'concept'; label: string; text: string }): void;
+  onConfigureProvider(): void;
   settings: Settings;
   activeTheme: ThemeData | null;
   accentColor?: string;
@@ -110,24 +113,21 @@ export function LearnWorkspace({ bridge, onClose, onAskTutor, settings, activeTh
 
     {located && <div className="learn-panes">
       <aside className="learn-pane learn-tutor" style={{ width: leftOpen ? leftWidth : 0 }} aria-hidden={!leftOpen} data-collapsed={!leftOpen}>
-        <div className="learn-pane-head"><h2>Tutor</h2></div>
-        <div className="learn-pane-body">
-          <p className="learn-tutor-intro">Ask Ion's AI Tutor about <strong>{located.concept.title}</strong> — explanations, hints, and reasoning about your own code.</p>
-          {onAskTutor && <button className="button primary" type="button" onClick={() => onAskTutor({
-            kind: 'concept', label: located.concept.title,
-            text: ('Concept: ' + located.concept.title + '\n\n' + located.concept.blocks.filter((b) => b.kind === 'prose').map((b) => (b as { markdown: string }).markdown).join('\n\n')).slice(0, 4000),
-          })}>Ask the Tutor about this concept</button>}
-          <div className="learn-progress-controls">
-            <button className="button" type="button" aria-pressed={completed}
+        <div className="learn-pane-head">
+          <h2>Tutor</h2>
+          <div className="learn-tutor-progress">
+            <button className="learn-chip-toggle" type="button" aria-pressed={completed}
               onClick={() => void bridge.recordConcept(located.concept.id, !completed).then(setProgress)}>
-              {completed ? 'Completed ✓' : 'Mark concept complete'}
+              {completed ? <><Icon name="check" size={12}/> Done</> : 'Mark done'}
             </button>
-            <button className="button subtle" type="button" aria-pressed={bookmarked}
+            <button className="learn-chip-toggle" type="button" aria-pressed={bookmarked}
               onClick={() => void bridge.toggleBookmark(located.concept.id).then(setProgress)}>
-              {bookmarked ? 'Bookmarked ★' : 'Bookmark'}
+              {bookmarked ? 'Saved ★' : 'Bookmark'}
             </button>
           </div>
         </div>
+        <LearnTutor chat={chat} conceptTitle={located.concept.title} onConfigureProvider={onConfigureProvider}
+          conceptText={located.concept.blocks.filter((b) => b.kind === 'prose').map((b) => (b as { markdown: string }).markdown).join('\n\n')}/>
       </aside>
       <button className="learn-collapse" type="button" aria-label={leftOpen ? 'Collapse Tutor' : 'Expand Tutor'} aria-expanded={leftOpen} onClick={() => setLeftOpen((v) => !v)}><Icon name={leftOpen ? 'arrow' : 'arrow'} size={12}/></button>
       <Splitter onResize={(dx) => setLeftWidth((w) => Math.max(0, Math.min(520, w + dx)))} hidden={!leftOpen}/>
