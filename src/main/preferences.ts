@@ -57,6 +57,7 @@ const validators: Record<keyof Settings, (value: unknown) => boolean> = {
   themeFavorites: (value) => themeIds(value, 100),
   recentThemes: (value) => themeIds(value, 8),
   accent: (value) => value === 'cyan' || value === 'violet' || value === 'lime' || value === 'amber',
+  iconTheme: (value) => value === 'material' || value === 'minimal',
   fontSize: integerBetween(10, 32),
   tabSize: integerBetween(1, 8),
   wordWrap: isBoolean,

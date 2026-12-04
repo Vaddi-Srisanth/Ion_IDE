@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { workspaceReplaceTextLimit, workspaceSearchQueryLimit, workspaceSearchResultLimit, type WorkspaceReplacePreview, type WorkspaceSearchMatch, type WorkspaceSearchResult } from '../shared/workspace-search';
 import { Modal } from './Dialogs';
+import { FileIcon } from './file-icons';
 import { errorMessage } from './documents';
 import './workspace-search.css';
 
@@ -91,7 +92,7 @@ export default function WorkspaceSearch({ root, dirtyPaths, onOpen, onApplied, o
     </section>}
     {error ? <p className="form-error" role="alert">{error}</p> : <p className="picker-note" role="status">{note}</p>}
     {result?.files.length ? <ul className="workspace-search-results" aria-label="Search results">{result.files.map(file => <li key={file.path} data-testid="workspace-search-file" data-path={file.path}>
-      <h3 title={file.relativePath}>{file.relativePath}</h3><ul>{file.matches.map(match => <li key={match.line}><button type="button" className="workspace-search-hit"
+      <h3 title={file.relativePath}><FileIcon name={file.relativePath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? file.relativePath} isFolder={false} size={15}/>{file.relativePath}</h3><ul>{file.matches.map(match => <li key={match.line}><button type="button" className="workspace-search-hit"
         onClick={() => onOpen(file.path, match)} aria-label={`${file.relativePath}, line ${match.line}, ${match.preview}`}>
         <span className="workspace-search-line">{match.line}</span><span className="workspace-search-preview">{match.preview}</span></button></li>)}</ul>
     </li>)}</ul> : null}

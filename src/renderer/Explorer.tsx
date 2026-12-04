@@ -4,6 +4,7 @@ import type { Entry, EntryKind } from '../shared/contracts';
 import type { SourceControlEntry } from '../shared/source-control';
 import { errorMessage, type Tab } from './documents';
 import { Icon } from './icons';
+import { FileIcon } from './file-icons';
 import { adjacentExplorerPath, firstExplorerChild, visibleExplorerItems } from './explorer-tree';
 import { isWithin, sourceControlPathKey } from './paths';
 
@@ -109,8 +110,7 @@ const Folder = memo(function Folder(props: FolderProps) {
                   else { onTarget(path); onOpen(entry); }
                 }}>
                 <span className="tree-chevron">{isFolder && <Icon name={isExpanded ? 'down' : 'chevron'} size={12}/>}</span>
-                <Icon name={isFolder ? (isExpanded ? 'open' : 'folder') : 'file'} size={15}
-                  className={isFolder ? 'tree-folder-icon' : /\.c$/i.test(entry.name) ? 'tree-c-icon' : undefined}/>
+                <FileIcon name={entry.name} isFolder={isFolder} isOpen={isExpanded} size={16}/>
                 <span>{entry.name}</span>
               </button>
               {status && <span className="tree-git-status" data-git-status={status} title={change?.unmerged ? 'Unmerged Git changes'
@@ -300,7 +300,7 @@ export function Explorer({ hidden, root, roots = root ? [root] : [], activePath,
                     onContextMenu(workspaceRoot, true,
                       { x: event.clientX || bounds.left + 18, y: event.clientY || bounds.top + bounds.height });
                   }}>
-                  <Icon name="down" size={13}/><Icon name="open" size={15}/><span>{workspaceRoot.name}
+                  <Icon name="down" size={13}/><FileIcon name={workspaceRoot.name} isFolder isOpen size={16}/><span>{workspaceRoot.name}
                     {duplicateRootNames.get(workspaceRoot.name)! > 1 ? ` — ${workspaceRoot.path.replace(/[/\\][^/\\]+$/, '').split(/[/\\]/).at(-1)}` : ''}</span>
                 </button>
                 {roots.length > 1 && <button className="icon-button" aria-label={`Remove ${workspaceRoot.name} from workspace`}

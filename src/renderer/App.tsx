@@ -14,6 +14,7 @@ import type { ThemeData } from '../shared/themes';
 import { documentFormat } from '../shared/viewers';
 import { canPreviewWeb, runLanguage } from '../shared/run-console';
 import { appearanceFor, systemAppearance, themeForPreference } from './appearance';
+import { setFileIconConfig } from './file-icons';
 import { Workbench, type DocumentSplitActions, type ExplorerContextAction, type TabContextAction } from './Workbench';
 import { commandEntries, displayShortcut, effectiveShortcut, type ShortcutOverrides } from '../shared/shortcuts';
 import { starterCode, starterLanguageFor, starterLanguages, type StarterLanguage } from '../shared/starter-code';
@@ -145,6 +146,7 @@ export function App() {
   const displayTheme = previewTheme ?? activeTheme;
   const themeChanging = useRef(false);
   const appearance = useMemo(() => appearanceFor(displayTheme, settings.accent), [displayTheme, settings.accent]);
+  useEffect(() => { setFileIconConfig(settings.iconTheme, appearance.kind === 'light'); }, [settings.iconTheme, appearance.kind]);
   const [recents, setRecents] = useState<RecentEntry[]>([]);
   const [recoveryDrafts, setRecoveryDrafts] = useState<RecoveryDraft[]>([]);
   const [screen, setScreen] = useState<'welcome' | 'editor'>('welcome');

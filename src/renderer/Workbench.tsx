@@ -7,6 +7,7 @@ import type { BottomTab } from '../shared/terminal';
 import { errorMessage, type Documents, type Tab } from './documents';
 import { Explorer } from './Explorer';
 import { Icon } from './icons';
+import { FileIcon } from './file-icons';
 import { loadEditor, loadedEditor } from './load-editor';
 import type MonacoSurface from './MonacoSurface';
 import type { EditorActions } from './MonacoSurface';
@@ -119,7 +120,7 @@ function EditorGroupPane({ group, activeGroupId, documents, copilotActive, group
             event.dataTransfer.setData('application/x-ion-editor-tab', JSON.stringify({ tabId: tab.id, groupId: group.id }));
           }}>
           <button className="tab-name" role="tab" aria-selected={active?.id === tab.id} title={tab.path ?? tab.name}
-            onClick={() => groups.select(group.id, tab.id)}><Icon name={/\.[ch]$/i.test(tab.name) ? 'code' : 'file'} size={14}/><span>{tab.name}</span></button>
+            onClick={() => groups.select(group.id, tab.id)}><FileIcon name={tab.name} isFolder={false} size={15}/><span>{tab.name}</span></button>
           <button className={`tab-close ${tab.dirty ? 'tab-dirty' : ''}`} data-testid="group-close-tab"
             aria-label={`Close ${tab.name}`} onClick={() => onCloseTab(tab.id)}><Icon name="x" size={13}/></button>
         </div>)}
@@ -135,7 +136,7 @@ function EditorGroupPane({ group, activeGroupId, documents, copilotActive, group
     </div>
     <div className="editor-group-content">
       {active && <div className="editor-breadcrumb" title={active.path ?? active.name}>
-        <Icon name={owner ? 'folder' : 'file'} size={13}/><strong>{owner && active.path
+        <FileIcon name={active.name} isFolder={false} size={14}/><strong>{owner && active.path
           ? owner.name + '/' + active.path.slice(owner.path.length).replace(/^[/\\]+/, '').replaceAll('\\', '/') : active.name}</strong>
       </div>}
       {active?.conflict && <div className="conflict-banner" role="alert"><Icon name="warning" size={16}/>
@@ -743,7 +744,7 @@ export function Workbench(props: WorkbenchProps) {
                     data-testid="tab" data-path={tab.path ?? undefined} onContextMenu={(event) => openTabMenu(event, tab.id)}>
                     <button className="tab-name" title={tab.path ?? (tab.recoveredFrom ? `Recovered from ${tab.recoveredFrom}` : tab.name)} aria-current={active?.id === tab.id ? 'true' : undefined}
                       onClick={() => onSelect(tab.id)}>
-                      <Icon name={/\.[ch]$/i.test(tab.name) ? 'code' : 'file'} size={14}/><span>{tab.name}</span>
+                      <FileIcon name={tab.name} isFolder={false} size={15}/><span>{tab.name}</span>
                     </button>
                     <button className={`tab-close ${tab.dirty ? 'tab-dirty' : ''}`} data-testid="close-tab"
                       data-path={tab.path ?? undefined} aria-label={`Close ${tab.name}`}
@@ -783,7 +784,7 @@ export function Workbench(props: WorkbenchProps) {
                         disabled={!navigation.back} onClick={() => onHistory('back')}><Icon name="arrow" size={13}/></button>
                       <button className="icon-button" aria-label="Go Forward" title="Go Forward" type="button"
                         disabled={!navigation.forward} onClick={() => onHistory('forward')}><Icon name="arrow" size={13}/></button>
-                      <Icon name={activeWorkspaceRoot ? 'folder' : 'file'} size={13}/>
+                      <FileIcon name={activeCode.name} isFolder={false} size={14}/>
                       <strong>{activeWorkspaceRoot && activeCode.path
                         ? activeWorkspaceRoot.name + '/' + activeCode.path.slice(activeWorkspaceRoot.path.length).replace(/^[/\\]+/, '').replaceAll('\\', '/')
                         : activeCode.name}</strong>

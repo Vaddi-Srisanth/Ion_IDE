@@ -136,6 +136,9 @@ svg { flex: none; }
   .titlebar:has(.title-update) .title-actions { flex: none; margin-left: 0; }
 }
 .signal { width: 6px; height: 6px; display: inline-block; flex: none; border-radius: 50%; background: var(--accent); }
+.file-icon { flex: none; display: inline-block; vertical-align: middle; }
+.workspace-search-results h3 { display: flex; align-items: center; gap: 7px; }
+.picker-results [role="option"] { display: flex; align-items: center; gap: 9px; }
 
 .welcome { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .welcome-inner { max-width: 1096px; min-height: 100%; margin: 0 auto; padding: clamp(32px, 7vh, 72px) clamp(24px, 5vw, 64px) 32px; }

@@ -180,6 +180,15 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
             </button>)}
           </div>
         </div>}
+        <div className="setting">
+          <div><b>File icons</b><p>Icons for files and folders in the Explorer, tabs and search.</p></div>
+          <div className="segmented" role="group" aria-label="File icon theme">
+            <button type="button" className={settings.iconTheme === 'material' ? 'active' : ''}
+              aria-pressed={settings.iconTheme === 'material'} onClick={() => onChange({ iconTheme: 'material' })}>Material</button>
+            <button type="button" className={settings.iconTheme === 'minimal' ? 'active' : ''}
+              aria-pressed={settings.iconTheme === 'minimal'} onClick={() => onChange({ iconTheme: 'minimal' })}>Minimal</button>
+          </div>
+        </div>
       </div>
 
       <div className="settings-group">

@@ -67,6 +67,7 @@ export interface Settings {
   themeFavorites: string[]
   recentThemes: string[]
   accent: Accent
+  iconTheme: 'material' | 'minimal'
   fontSize: number
   tabSize: number
   wordWrap: boolean
@@ -98,6 +99,7 @@ export const defaultSettings: Readonly<Settings> = {
   themeFavorites: [],
   recentThemes: [],
   accent: 'cyan',
+  iconTheme: 'material',
   fontSize: 14,
   tabSize: 4,
   wordWrap: false,
