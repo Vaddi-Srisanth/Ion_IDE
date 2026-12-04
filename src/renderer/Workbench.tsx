@@ -662,9 +662,14 @@ export function Workbench(props: WorkbenchProps) {
   const live = activeCode && settings.smartLanguages.includes(fileLanguage(activeCode.name).id)
     && languageReport && activeCode.path === languageReport.path ? languageReport : null;
   const bottomTabs = <BottomTabs active={bottomTab} count={problemRows.length + (live?.rows.length ?? 0)} onSelect={onBottomTab}/>;
+  // Ion Learn is an immersive three-pane workspace: when it is the active panel
+  // it fills the content area (the editor column and explorer step aside) so the
+  // Tutor, exercise editor and concept panes each get real width. Project Lens,
+  // Source Control and Run/Debug keep their fixed sidebar instead.
+  const auxFill = Boolean(auxiliary) && !sourceControl && !debugPanel && mode === 'learn';
   return (
     <>
-      <main className="workspace" style={panelSizes} data-testid="workspace" aria-label={`${modeName} workspace`} data-mode={mode}>
+      <main className="workspace" style={panelSizes} data-testid="workspace" aria-label={`${modeName} workspace`} data-mode={mode} data-aux-fill={auxFill || undefined}>
         <nav className="activity-bar" aria-label="Workspace panels">
           <button className="activity-button" title={hint('toggle-explorer', 'Toggle Explorer')} aria-label="Toggle Explorer"
             aria-pressed={settings.showExplorer} onClick={onToggleExplorer}>
@@ -697,7 +702,7 @@ export function Workbench(props: WorkbenchProps) {
             onClick={() => mode === 'learn' ? onToggleAuxiliary() : onWorkspace('learn')}><Icon name="book" size={18}/><span>Learn</span></button>
           <div className="activity-end"><span className="signal" title="Local workspace"/></div>
         </nav>
-        {settings.showExplorer && <>
+        {settings.showExplorer && !auxFill && <>
           <div className="explorer-frame">
             <Explorer
               root={root} roots={roots} activePath={active?.path ?? null} target={target} tabs={tabs} revision={treeRevision}
@@ -716,8 +721,8 @@ export function Workbench(props: WorkbenchProps) {
             {debugPanel && <div className="auxiliary-underlay" hidden={Boolean(sourceControl)}>{debugPanel}</div>}
             {sourceControl}
           </div>
-          <Splitter label={sourceControl ? 'Resize Source Control' : debugPanel ? 'Resize Run and Debug' : `Resize ${modeName} panel`} value={settings.auxiliaryWidth} setting="auxiliaryWidth"
-            min={220} max={620} onResize={onSettings}/>
+          {!auxFill && <Splitter label={sourceControl ? 'Resize Source Control' : debugPanel ? 'Resize Run and Debug' : `Resize ${modeName} panel`} value={settings.auxiliaryWidth} setting="auxiliaryWidth"
+            min={220} max={620} onResize={onSettings}/>}
         </>}
         <div className="editor-column">
           <div className="editor-stack">
