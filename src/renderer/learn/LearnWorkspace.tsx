@@ -83,6 +83,7 @@ export function LearnWorkspace({ bridge, chat, onClose, onConfigureProvider, set
           </button>
         ))}
       </div>
+      <p className="learn-attribution">Ion Learn content © Ion IDE — original material, licensed CC BY-SA 4.0. Signed and delivered online; updates independently of the app.</p>
     </section>;
   }
 

@@ -1684,6 +1684,7 @@ export function App() {
           else if (debugVisible) closeDebug();
           else if (mode !== 'free' && screen === 'editor') toggleAuxiliary();
           break;
+        case 'toggle-chat': setChatOpen((open) => !open); break;
         case 'settings': setDialog({ kind: 'settings' }); break;
       }
     };
