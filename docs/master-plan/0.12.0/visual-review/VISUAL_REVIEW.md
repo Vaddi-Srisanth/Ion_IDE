@@ -22,18 +22,22 @@ Chat surfaces are transformed.
   now offering a single **Ion Learn** destination ("Structured courses in
   Python, Java, C, SQL and DSA — concept, runnable exercise and AI tutor").
 
-## 2. Code workspace — preserved
-- Before: [before/02-workspace.png](before/02-workspace.png)
-- After: [after/02-workspace.png](after/02-workspace.png)
-- Intentionally unchanged: the editor-first workspace, activity bar, run console
-  and status bar were already VS-Code-competitive. Copilot remains in the status
-  bar. (The only structural change here is invisible until you open Learn.)
+## 2. Code workspace — Material file icons + deeper palette
+- Before: [before/02-workspace.png](before/02-workspace.png) — generic
+  monochrome file/folder glyphs; flatter palette.
+- After (dark): [after/02-workspace.png](after/02-workspace.png) — **Material
+  Icon Theme** file/folder icons (language-, framework- and filename-specific,
+  consistent across Explorer, tabs, breadcrumbs, Quick Open and search), plus a
+  **deeper editor background** so content is the focal plane and the chrome
+  (titlebar / activity bar / explorer) layers cleanly above it.
+- After (light): [after/02-workspace-light.png](after/02-workspace-light.png) —
+  crisp white editor, softer separators, the same Material icons.
 
-## 3. Settings — preserved
+## 3. Settings — icon-theme selector
 - Before: [before/03-settings.png](before/03-settings.png)
-- After: [after/03-settings.png](after/03-settings.png)
-- The light theme and preferences surface are retained as-is (excellent light +
-  dark were an existing strength).
+- After: [after/03-settings.png](after/03-settings.png) — adds **Appearance →
+  File icons: Material | Minimal**. Material is the default; Minimal restores the
+  prior monochrome set. The preferences surface is otherwise retained.
 
 ## 4. The Learn experience — transformed (the headline change)
 - **Before:** [before/04-learn.png](before/04-learn.png) — the old Learn was a
@@ -57,11 +61,14 @@ Chat surfaces are transformed.
   history, cancellation, explicit context chips.
 
 ## Summary for evaluation
-- **Transformed surfaces** (new or rebuilt): Learn catalog, immersive three-pane
-  Learn workspace, inline AI Tutor, Monaco exercise editor, app-wide Chat drawer.
-- **Refined + preserved** (deliberate): Welcome, Code workspace, Settings,
-  activity/status bars — the existing premium shell.
-- If a bolder shell restyle (new palette, denser chrome, motion) is wanted on top
-  of this, it can be done as a focused, screenshot-reviewed pass — but it would
-  be a change to a design that already reads as premium, not a fix for a generic
-  one. These images are provided so that call is yours to make.
+- **New / rebuilt surfaces:** Learn catalog, immersive three-pane Learn workspace,
+  inline AI Tutor, Monaco exercise editor, app-wide Chat drawer.
+- **Shell refinement pass:** Material Icon Theme across Explorer / tabs /
+  breadcrumbs / Quick Open / search (with a Material|Minimal setting); deeper,
+  more layered dark palette and a crisper light palette; refined active-tab and
+  separators. Typography, spacing and the editorial Welcome are retained — the
+  precision-and-energy identity is kept and sharpened, not replaced with a
+  generic dashboard look.
+- The changes are shown here in dark and light. Further direction (a bolder
+  accent, denser chrome, etc.) can be iterated the same way — screenshot-reviewed,
+  benchmark-checked — if you want to push it further.
