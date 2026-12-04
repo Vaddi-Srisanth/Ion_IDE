@@ -1,6 +1,6 @@
 # Ion IDE
 
-**A fast, focused, offline-first desktop IDE.**
+**A fast, focused, lightweight desktop IDE.**
 
 *Write code. Understand your project. Ship faster.*
 
