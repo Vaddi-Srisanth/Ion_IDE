@@ -1,68 +1,253 @@
 {
   "id": "sql",
   "title": "SQL Foundations",
-  "summary": "Query relational data with confidence: SELECT and WHERE, sorting, aggregation with GROUP BY, and joining tables — taught with worked queries and concept checks.",
-  "order": 50,
+  "summary": "Query relational data with confidence: tables and keys, SELECT/WHERE/ORDER BY, aggregates and GROUP BY, and multi-table JOINs — explained with worked queries, sample tables and concept checks.",
+  "order": 30,
   "prerequisites": [],
   "chapters": [
     {
-      "id": "querying",
-      "title": "Selecting and Filtering",
+      "id": "model-and-select",
+      "title": "The Relational Model and SELECT",
       "concepts": [
         {
-          "id": "select-where",
-          "title": "SELECT and WHERE",
+          "id": "tables-and-keys",
+          "title": "Tables, Rows and Keys",
           "prerequisites": [],
           "blocks": [
-            { "kind": "prose", "markdown": "A relational database stores data in **tables** of rows and columns. You read data with `SELECT`.\n\n```sql\nSELECT name, price\nFROM products\nWHERE price < 100\nORDER BY price DESC;\n```\n\n- `SELECT` chooses columns (`*` means all).\n- `FROM` names the table.\n- `WHERE` keeps only rows matching a condition.\n- `ORDER BY ... DESC` sorts the result (descending here).\n\nConditions combine with `AND`, `OR`, `NOT`, and compare with `= <> < <= > >=`, plus `LIKE` for patterns and `IN (...)` for sets." },
-            { "kind": "prose", "markdown": "**NULL** means *unknown*, not zero or empty. Comparisons with NULL are themselves unknown, so use `IS NULL` / `IS NOT NULL` rather than `= NULL`." }
+            {
+              "kind": "prose",
+              "markdown": "A relational database stores data in **tables**. Each table has named **columns** (with a type) and holds **rows** (records). Think of a spreadsheet with a strict schema.\n\n```\n  students\n ┌────┬─────────┬───────┬────────┐\n │ id │ name    │ year  │ gpa    │\n ├────┼─────────┼───────┼────────┤\n │ 1  │ Ana     │ 2     │ 3.8    │\n │ 2  │ Bo      │ 1     │ 3.2    │\n │ 3  │ Cy      │ 3     │ 3.9    │\n └────┴─────────┴───────┴────────┘\n```"
+            },
+            {
+              "kind": "prose",
+              "markdown": "A **primary key** uniquely identifies each row (here, `id`). A **foreign key** is a column that references another table's primary key — this is how tables relate. Keys keep data consistent and make joins possible.\n\nSQL keywords are case-insensitive (`SELECT` = `select`), but UPPERCASE for keywords is a common convention that aids readability."
+            }
           ],
-          "exercises": [],
+          "assessment": {
+            "id": "sql-model-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "What does a primary key guarantee?",
+                "choices": [
+                  "Fast queries only",
+                  "Each row is uniquely identified",
+                  "The column is text",
+                  "The table is sorted"
+                ],
+                "answer": 1,
+                "explanation": "A primary key is unique (and not null) per row."
+              },
+              {
+                "id": "q2",
+                "prompt": "A foreign key references what?",
+                "choices": [
+                  "Any column in any table",
+                  "A primary key in another (or the same) table",
+                  "An index",
+                  "A view"
+                ],
+                "answer": 1,
+                "explanation": "A foreign key points at a key column, linking the two tables."
+              }
+            ]
+          },
+          "exercises": []
+        },
+        {
+          "id": "select-where",
+          "title": "SELECT, WHERE and ORDER BY",
+          "prerequisites": [
+            "tables-and-keys"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "`SELECT` chooses **columns**; `FROM` names the **table**; `WHERE` filters **rows**; `ORDER BY` sorts the result.\n\n```sql\nSELECT name, gpa\nFROM students\nWHERE year >= 2\nORDER BY gpa DESC;\n```\n\nAgainst the sample table this returns Cy (3.9) then Ana (3.8) — only rows with `year >= 2`, sorted by `gpa` highest-first."
+            },
+            {
+              "kind": "prose",
+              "markdown": "Filter with `=`, `<>` (not equal), `<`, `>`, `<=`, `>=`, and combine conditions with `AND` / `OR` / `NOT`. Useful predicates:\n\n| Predicate | Meaning |\n| --- | --- |\n| `col BETWEEN 1 AND 5` | inclusive range |\n| `col IN (1, 2, 3)` | matches any listed value |\n| `name LIKE 'A%'` | pattern: starts with A (`%` = any run) |\n| `col IS NULL` | the value is missing |\n\n**NULL** means *unknown*. It is never equal to anything — even `NULL = NULL` is unknown — so always test it with `IS NULL` / `IS NOT NULL`."
+            },
+            {
+              "kind": "prose",
+              "markdown": "`SELECT *` returns every column — handy when exploring, but prefer naming columns in real queries so results stay stable. Limit rows with `LIMIT n` (e.g. `ORDER BY gpa DESC LIMIT 3` for a top-3)."
+            }
+          ],
           "assessment": {
             "id": "sql-select-check",
             "questions": [
-              { "id": "q1", "prompt": "Which clause removes rows that do not match a condition?", "choices": ["SELECT", "WHERE", "ORDER BY", "FROM"], "answer": 1, "explanation": "WHERE filters rows before they are returned; SELECT chooses columns." },
-              { "id": "q2", "prompt": "How do you test whether a column has no value?", "choices": ["col = NULL", "col == NULL", "col IS NULL", "col = ''"], "answer": 2, "explanation": "NULL means unknown, so you must use IS NULL / IS NOT NULL." }
+              {
+                "id": "q1",
+                "prompt": "Which clause removes rows that do not match a condition?",
+                "choices": [
+                  "SELECT",
+                  "WHERE",
+                  "ORDER BY",
+                  "FROM"
+                ],
+                "answer": 1,
+                "explanation": "WHERE filters rows before they are returned."
+              },
+              {
+                "id": "q2",
+                "prompt": "How do you test whether a column has no value?",
+                "choices": [
+                  "col = NULL",
+                  "col == NULL",
+                  "col IS NULL",
+                  "col EMPTY"
+                ],
+                "answer": 2,
+                "explanation": "NULL comparisons use IS NULL / IS NOT NULL; = NULL is always unknown."
+              },
+              {
+                "id": "q3",
+                "prompt": "What does `name LIKE 'A%'` match?",
+                "choices": [
+                  "Exactly \"A%\"",
+                  "Names starting with A",
+                  "Names containing a percent sign",
+                  "Names ending in A"
+                ],
+                "answer": 1,
+                "explanation": "% matches any sequence of characters, so A% means \"starts with A\"."
+              }
             ]
-          }
+          },
+          "exercises": []
         }
       ]
     },
     {
-      "id": "aggregation-joins",
-      "title": "Aggregation and Joins",
+      "id": "aggregates-joins",
+      "title": "Aggregating and Combining Data",
       "concepts": [
         {
           "id": "group-by",
-          "title": "Aggregating with GROUP BY",
-          "prerequisites": ["select-where"],
-          "blocks": [
-            { "kind": "prose", "markdown": "Aggregate functions summarise many rows into one value: `COUNT`, `SUM`, `AVG`, `MIN`, `MAX`.\n\n`GROUP BY` computes one aggregate **per group**. `HAVING` filters groups (use it instead of `WHERE` for conditions on aggregates).\n\n```sql\nSELECT category, COUNT(*) AS items, AVG(price) AS avg_price\nFROM products\nGROUP BY category\nHAVING COUNT(*) > 5\nORDER BY avg_price DESC;\n```\n\nThis reports, for each category with more than five products, how many there are and their average price." }
+          "title": "Aggregates and GROUP BY",
+          "prerequisites": [
+            "select-where"
           ],
-          "exercises": [],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "**Aggregate functions** collapse many rows into one value: `COUNT(*)`, `SUM(col)`, `AVG(col)`, `MIN(col)`, `MAX(col)`.\n\n```sql\nSELECT COUNT(*) FROM students;        -- 3\nSELECT AVG(gpa) FROM students;         -- 3.633...\n```"
+            },
+            {
+              "kind": "prose",
+              "markdown": "`GROUP BY` splits rows into groups and applies the aggregate **per group**:\n\n```sql\nSELECT year, COUNT(*) AS n, AVG(gpa) AS avg_gpa\nFROM students\nGROUP BY year\nORDER BY year;\n```\n\nThis yields one row per distinct `year` with the count and average GPA for that year. `AS` renames a column in the output (an *alias*)."
+            },
+            {
+              "kind": "prose",
+              "markdown": "Filter **groups** with `HAVING` (not `WHERE`). The difference:\n\n- `WHERE` filters individual rows **before** grouping.\n- `HAVING` filters groups **after** aggregation.\n\n```sql\nSELECT year, AVG(gpa) AS avg_gpa\nFROM students\nWHERE gpa IS NOT NULL   -- row filter first\nGROUP BY year\nHAVING AVG(gpa) > 3.5;  -- then keep high-average years\n```"
+            }
+          ],
           "assessment": {
-            "id": "sql-aggregate-check",
+            "id": "sql-group-check",
             "questions": [
-              { "id": "q1", "prompt": "Which clause filters on an aggregate like COUNT(*) > 5?", "choices": ["WHERE", "HAVING", "ORDER BY", "GROUP BY"], "answer": 1, "explanation": "WHERE filters rows before grouping; HAVING filters the computed groups." },
-              { "id": "q2", "prompt": "What does COUNT(*) return?", "choices": ["The sum of a column", "The number of rows in the group", "The largest value", "The distinct values"], "answer": 1, "explanation": "COUNT(*) counts rows; SUM adds a numeric column." }
+              {
+                "id": "q1",
+                "prompt": "Which function counts the rows in each group?",
+                "choices": [
+                  "SUM",
+                  "COUNT(*)",
+                  "TOTAL",
+                  "ROWS()"
+                ],
+                "answer": 1,
+                "explanation": "COUNT(*) counts rows; with GROUP BY it counts per group."
+              },
+              {
+                "id": "q2",
+                "prompt": "What filters groups after aggregation?",
+                "choices": [
+                  "WHERE",
+                  "HAVING",
+                  "ORDER BY",
+                  "LIMIT"
+                ],
+                "answer": 1,
+                "explanation": "HAVING applies to aggregated groups; WHERE applies to rows beforehand."
+              },
+              {
+                "id": "q3",
+                "prompt": "What does `AS avg_gpa` do?",
+                "choices": [
+                  "Sorts by avg_gpa",
+                  "Creates a table",
+                  "Renames the output column (alias)",
+                  "Casts the type"
+                ],
+                "answer": 2,
+                "explanation": "AS gives the result column a readable alias."
+              }
             ]
-          }
+          },
+          "exercises": []
         },
         {
           "id": "joins",
           "title": "Joining Tables",
-          "prerequisites": ["group-by"],
-          "blocks": [
-            { "kind": "prose", "markdown": "Related data lives in separate tables linked by **keys**. A `JOIN` combines rows across tables on a matching condition.\n\n```sql\nSELECT o.id, c.name, o.total\nFROM orders AS o\nINNER JOIN customers AS c ON c.id = o.customer_id\nWHERE o.total > 50;\n```\n\n- `INNER JOIN` keeps only rows that match in both tables.\n- `LEFT JOIN` keeps every left-table row, filling unmatched right columns with NULL.\n\nTable **aliases** (`orders AS o`) keep queries readable and disambiguate columns that share a name." }
+          "prerequisites": [
+            "group-by"
           ],
-          "exercises": [],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "Real data lives across related tables. A **JOIN** combines rows from two tables using a matching condition — usually a foreign key equals a primary key.\n\n```\n students                 enrollments\n ┌────┬──────┐            ┌────────────┬────────┐\n │ id │ name │            │ student_id │ course │\n ├────┼──────┤            ├────────────┼────────┤\n │ 1  │ Ana  │            │ 1          │ CS101  │\n │ 2  │ Bo   │            │ 1          │ MA102  │\n │ 3  │ Cy   │            │ 3          │ CS101  │\n └────┴──────┘            └────────────┴────────┘\n```"
+            },
+            {
+              "kind": "prose",
+              "markdown": "An **INNER JOIN** keeps only rows that match on both sides:\n\n```sql\nSELECT s.name, e.course\nFROM students AS s\nINNER JOIN enrollments AS e\n  ON s.id = e.student_id\nORDER BY s.name;\n```\n\nResult: Ana/CS101, Ana/MA102, Cy/CS101. Bo has no enrollment, so Bo is excluded. Table aliases (`s`, `e`) keep the query short and disambiguate columns with the same name."
+            },
+            {
+              "kind": "prose",
+              "markdown": "A **LEFT JOIN** keeps *every* row from the left table, filling `NULL` where the right side has no match:\n\n```sql\nSELECT s.name, e.course\nFROM students AS s\nLEFT JOIN enrollments AS e ON s.id = e.student_id;\n```\n\nNow Bo appears once with `course = NULL`. Use a LEFT JOIN when you want \"all students, with their courses if any\". Combine joins with GROUP BY to answer questions like \"how many courses each student takes\":\n\n```sql\nSELECT s.name, COUNT(e.course) AS courses\nFROM students AS s\nLEFT JOIN enrollments AS e ON s.id = e.student_id\nGROUP BY s.name;\n```"
+            }
+          ],
           "assessment": {
             "id": "sql-join-check",
             "questions": [
-              { "id": "q1", "prompt": "An INNER JOIN returns...", "choices": ["Every row from the left table", "Only rows matching in both tables", "Every combination of rows", "Only unmatched rows"], "answer": 1, "explanation": "INNER JOIN keeps only rows with a match on the join condition in both tables." },
-              { "id": "q2", "prompt": "Which join keeps unmatched left-table rows with NULLs on the right?", "choices": ["INNER JOIN", "LEFT JOIN", "CROSS JOIN", "SELF JOIN"], "answer": 1, "explanation": "LEFT JOIN returns all left rows; right-side columns are NULL where there is no match." }
+              {
+                "id": "q1",
+                "prompt": "An INNER JOIN returns rows that…",
+                "choices": [
+                  "Exist in the left table only",
+                  "Match in both tables",
+                  "Exist in either table",
+                  "Have NULL keys"
+                ],
+                "answer": 1,
+                "explanation": "INNER JOIN keeps only matching pairs from both sides."
+              },
+              {
+                "id": "q2",
+                "prompt": "You want all students even if they have no enrollment. Which join?",
+                "choices": [
+                  "INNER JOIN",
+                  "LEFT JOIN",
+                  "No join",
+                  "GROUP JOIN"
+                ],
+                "answer": 1,
+                "explanation": "LEFT JOIN keeps all left-table rows, filling NULL when the right has no match."
+              },
+              {
+                "id": "q3",
+                "prompt": "What typically goes in the ON condition of a join?",
+                "choices": [
+                  "A sort order",
+                  "A foreign key = primary key equality",
+                  "A LIMIT",
+                  "An aggregate"
+                ],
+                "answer": 1,
+                "explanation": "Joins match on key equality, e.g. enrollments.student_id = students.id."
+              }
             ]
-          }
+          },
+          "exercises": []
         }
       ]
     }

@@ -1,63 +1,547 @@
 {
   "id": "java",
   "title": "Java Foundations",
-  "summary": "Write, compile and run real Java: classes and main, types, Scanner input, and control flow — each concept backed by a compiled exercise.",
+  "summary": "Learn Java step by step: classes and main, types and Scanner input, operators, conditionals, loops, methods, arrays and strings — each concept reinforced by a runnable, auto-graded exercise.",
   "language": "java",
-  "order": 30,
+  "order": 15,
   "prerequisites": [],
   "chapters": [
     {
-      "id": "first-programs",
-      "title": "Classes, main and Output",
+      "id": "basics",
+      "title": "Classes, Types and Input",
       "concepts": [
         {
-          "id": "structure-and-println",
-          "title": "Program Structure and println",
+          "id": "first-class",
+          "title": "Your First Class",
           "prerequisites": [],
           "blocks": [
-            { "kind": "prose", "markdown": "Java code lives inside **classes**. A runnable program has a `public static void main(String[] args)` method — execution starts there. `System.out.println(...)` prints a line.\n\nIn Ion's Java exercises the public class is named `Main`." },
-            { "kind": "example", "language": "java", "code": "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello, Ion!\");\n    }\n}", "explanation": "Define class Main, the main method, and print one line. Every statement ends with a semicolon and blocks use braces." },
-            { "kind": "prose", "markdown": "`println` adds a newline; `print` does not. Java is statically typed and compiled before it runs, so the compiler will catch many mistakes (like a missing semicolon) before execution." }
+            {
+              "kind": "prose",
+              "markdown": "Every Java program lives inside a **class**, and execution begins in a method called `main`. Java is compiled to bytecode, then run by the Java Virtual Machine (JVM):\n\n```\n  Main.java ──(javac)──▶ Main.class (bytecode) ──(java)──▶ output\n```\n\nThe class that contains `main` is your entry point. In Ion Learn that class is named `Main`."
+            },
+            {
+              "kind": "example",
+              "language": "java",
+              "code": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Hello, Ion!\");\n        System.out.println(\"Learning Java\");\n    }\n}",
+              "explanation": "`System.out.println(...)` prints its argument and a newline. `print(...)` (no `ln`) omits the newline. Statements end with `;`."
+            },
+            {
+              "kind": "prose",
+              "markdown": "`import java.util.*;` makes utility classes such as `Scanner` and `Arrays` available. Keep it at the top of the file."
+            }
           ],
           "exercises": [
             {
               "id": "java-hello",
               "title": "Print two lines",
-              "prompt": "Print `Hello, world!` then `Compiled with Java`.",
+              "prompt": "Print `Hello, world!` then `Learning Java` on the next line.",
               "language": "java",
-              "starter": "public class Main {\n    public static void main(String[] args) {\n        // print two lines here\n    }\n}",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        // print two lines\n    }\n}",
               "samples": [
-                { "id": "only", "label": "Expected output", "input": "", "expectedOutput": "Hello, world!\nCompiled with Java" }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "scanner-and-arithmetic",
-          "title": "Reading Input with Scanner",
-          "prerequisites": ["structure-and-println"],
-          "blocks": [
-            { "kind": "prose", "markdown": "Read input with a `Scanner` over `System.in`. `nextInt()` reads one integer. Java's integer arithmetic uses `+ - * / %`; `/` on two ints is integer division." },
-            { "kind": "example", "language": "java", "code": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        int n = in.nextInt();\n        System.out.println(n * n);\n    }\n}", "explanation": "Create a Scanner, read an int, print its square. Input 7 produces 49." }
-          ],
-          "exercises": [
-            {
-              "id": "java-sum-two",
-              "title": "Sum two integers",
-              "prompt": "Read two integers with Scanner and print their sum.",
-              "language": "java",
-              "starter": "import java.util.Scanner;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        int a = in.nextInt();\n        int b = in.nextInt();\n        // print a + b\n    }\n}",
-              "samples": [
-                { "id": "s1", "label": "3 4 -> 7", "input": "3 4\n", "expectedOutput": "7" },
-                { "id": "s2", "label": "20 22 -> 42", "input": "20 22\n", "expectedOutput": "42", "hidden": true }
+                {
+                  "id": "only",
+                  "label": "Expected output",
+                  "input": "",
+                  "expectedOutput": "Hello, world!\nLearning Java"
+                }
               ]
             }
           ],
           "assessment": {
             "id": "java-basics-check",
             "questions": [
-              { "id": "q1", "prompt": "Where does a Java program start running?", "choices": ["The first line of the file", "The main method", "The class declaration", "The first import"], "answer": 1, "explanation": "Execution begins in public static void main(String[] args)." },
-              { "id": "q2", "prompt": "What is 7 / 2 for two ints in Java?", "choices": ["3.5", "3", "4", "A compile error"], "answer": 1, "explanation": "Integer division truncates toward zero, so 7 / 2 is 3. Use double for 3.5." }
+              {
+                "id": "q1",
+                "prompt": "What is the difference between print and println?",
+                "choices": [
+                  "None",
+                  "println adds a trailing newline",
+                  "print is faster",
+                  "println only works with strings"
+                ],
+                "answer": 1,
+                "explanation": "println appends a newline; print does not."
+              },
+              {
+                "id": "q2",
+                "prompt": "Where does a Java program start?",
+                "choices": [
+                  "Top of the file",
+                  "The constructor",
+                  "The main method",
+                  "The first import"
+                ],
+                "answer": 2,
+                "explanation": "The JVM calls main as the entry point."
+              }
+            ]
+          }
+        },
+        {
+          "id": "types-and-scanner",
+          "title": "Types and Scanner Input",
+          "prerequisites": [
+            "first-class"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "Java is **statically typed**. Core primitive types:\n\n| Type | Holds | Example |\n| --- | --- | --- |\n| `int` | whole numbers | `int n = 5;` |\n| `long` | big whole numbers | `long big = 10_000_000_000L;` |\n| `double` | real numbers | `double d = 3.14;` |\n| `boolean` | true / false | `boolean ok = true;` |\n| `String` | text (a class) | `String s = \"hi\";` |\n\nRead input with a `Scanner` wrapped around `System.in`: `.nextInt()`, `.nextLong()`, `.nextDouble()`, `.next()` (one token), `.nextLine()` (whole line)."
+            },
+            {
+              "kind": "example",
+              "language": "java",
+              "code": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        System.out.println(n * n);\n    }\n}",
+              "explanation": "Reads one int and prints its square. A single Scanner on System.in is reused for all reads."
+            },
+            {
+              "kind": "prose",
+              "markdown": "Integer division truncates: `7 / 2` is `3`. Mix in a double for real division: `7.0 / 2` is `3.5`. The remainder operator `%` gives `7 % 2 == 1`."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "java-square",
+              "title": "Square a number",
+              "prompt": "Read one integer and print its square.",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        // print n squared\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "6 → 36",
+                  "input": "6\n",
+                  "expectedOutput": "36"
+                },
+                {
+                  "id": "s2",
+                  "label": "-4 → 16",
+                  "input": "-4\n",
+                  "expectedOutput": "16",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "java-sum-two",
+              "title": "Sum of two numbers",
+              "prompt": "Read two integers and print their sum.",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int a = sc.nextInt();\n        int b = sc.nextInt();\n        // print a + b\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "3 4 → 7",
+                  "input": "3 4\n",
+                  "expectedOutput": "7"
+                },
+                {
+                  "id": "s2",
+                  "label": "10 -15 → -5",
+                  "input": "10\n-15\n",
+                  "expectedOutput": "-5"
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "java-io-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "Which Scanner method reads a single integer token?",
+                "choices": [
+                  "nextLine()",
+                  "next()",
+                  "nextInt()",
+                  "readInt()"
+                ],
+                "answer": 2,
+                "explanation": "nextInt() parses the next whitespace-delimited integer."
+              },
+              {
+                "id": "q2",
+                "prompt": "What is `9 / 4` with int operands?",
+                "choices": [
+                  "2.25",
+                  "2",
+                  "3",
+                  "1"
+                ],
+                "answer": 1,
+                "explanation": "Integer division truncates to 2."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control",
+      "title": "Control Flow",
+      "concepts": [
+        {
+          "id": "java-conditionals",
+          "title": "Conditions",
+          "prerequisites": [
+            "types-and-scanner"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "Branch with `if` / `else if` / `else`. Conditions are `boolean` expressions built from `== != < <= > >=` and combined with `&&` (and), `||` (or), `!` (not).\n\n**String comparison:** use `a.equals(b)`, not `a == b`. `==` compares object identity, not contents."
+            },
+            {
+              "kind": "example",
+              "language": "java",
+              "code": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int x = sc.nextInt();\n        if (x > 0) System.out.println(\"positive\");\n        else if (x < 0) System.out.println(\"negative\");\n        else System.out.println(\"zero\");\n    }\n}",
+              "explanation": "Exactly one branch runs. Use braces `{ }` when a branch has more than one statement."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "java-even-odd",
+              "title": "Even or odd",
+              "prompt": "Read an integer and print `even` or `odd`.",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        // print even or odd\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "8 → even",
+                  "input": "8\n",
+                  "expectedOutput": "even"
+                },
+                {
+                  "id": "s2",
+                  "label": "3 → odd",
+                  "input": "3\n",
+                  "expectedOutput": "odd"
+                },
+                {
+                  "id": "s3",
+                  "label": "0 → even",
+                  "input": "0\n",
+                  "expectedOutput": "even",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "java-grade",
+              "title": "Letter grade",
+              "prompt": "Read a score 0–100 and print `A` (90+), `B` (80–89), `C` (70–79) or `F` (below 70).",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int s = sc.nextInt();\n        // print the letter grade\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "95 → A",
+                  "input": "95\n",
+                  "expectedOutput": "A"
+                },
+                {
+                  "id": "s2",
+                  "label": "83 → B",
+                  "input": "83\n",
+                  "expectedOutput": "B"
+                },
+                {
+                  "id": "s3",
+                  "label": "70 → C",
+                  "input": "70\n",
+                  "expectedOutput": "C"
+                },
+                {
+                  "id": "s4",
+                  "label": "40 → F",
+                  "input": "40\n",
+                  "expectedOutput": "F",
+                  "hidden": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "java-loops",
+          "title": "Loops",
+          "prerequisites": [
+            "java-conditionals"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "`for (int i = 0; i < n; i++) { ... }` runs its body for `i = 0..n-1`. `while (cond) { ... }` repeats while the condition holds. Accumulate with a variable declared before the loop; `+=`, `*=` are compound assignments."
+            },
+            {
+              "kind": "example",
+              "language": "java",
+              "code": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        long total = 0;\n        for (int i = 1; i <= n; i++) total += i;\n        System.out.println(total);\n    }\n}",
+              "explanation": "Sums 1..n into a `long` so large n do not overflow a 32-bit int."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "java-sum-to-n",
+              "title": "Sum 1..n",
+              "prompt": "Read n (n ≥ 1) and print 1+2+…+n using a loop.",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        // print the sum\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "5 → 15",
+                  "input": "5\n",
+                  "expectedOutput": "15"
+                },
+                {
+                  "id": "s2",
+                  "label": "100 → 5050",
+                  "input": "100\n",
+                  "expectedOutput": "5050",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "java-factorial",
+              "title": "Factorial",
+              "prompt": "Read n (0 ≤ n ≤ 20) and print n! using a `long`.",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        // print n! as a long\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "5 → 120",
+                  "input": "5\n",
+                  "expectedOutput": "120"
+                },
+                {
+                  "id": "s2",
+                  "label": "0 → 1",
+                  "input": "0\n",
+                  "expectedOutput": "1"
+                },
+                {
+                  "id": "s3",
+                  "label": "15",
+                  "input": "15\n",
+                  "expectedOutput": "1307674368000",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "java-multiples",
+              "title": "Count multiples",
+              "prompt": "Read two integers n and k. Print how many integers in 1..n are divisible by k.",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        int k = sc.nextInt();\n        // count multiples of k in 1..n\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "n=10 k=3",
+                  "input": "10 3\n",
+                  "expectedOutput": "3"
+                },
+                {
+                  "id": "s2",
+                  "label": "n=20 k=5",
+                  "input": "20 5\n",
+                  "expectedOutput": "4"
+                },
+                {
+                  "id": "s3",
+                  "label": "k=1",
+                  "input": "7 1\n",
+                  "expectedOutput": "7",
+                  "hidden": true
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "java-loop-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "Why sum into a `long` rather than `int`?",
+                "choices": [
+                  "long is faster",
+                  "To avoid 32-bit overflow for large sums",
+                  "int cannot be added",
+                  "No reason"
+                ],
+                "answer": 1,
+                "explanation": "int maxes near 2.1 billion; large sums overflow silently, long holds much more."
+              },
+              {
+                "id": "q2",
+                "prompt": "How should you compare two Strings for equal contents?",
+                "choices": [
+                  "a == b",
+                  "a.equals(b)",
+                  "a.compareTo(b)",
+                  "a.same(b)"
+                ],
+                "answer": 1,
+                "explanation": "== compares references; equals compares contents."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "methods-arrays",
+      "title": "Methods and Arrays",
+      "concepts": [
+        {
+          "id": "java-methods",
+          "title": "Methods",
+          "prerequisites": [
+            "java-loops"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "A **method** is a named, reusable piece of logic. Inside `Main`, helper methods are usually `static` so `main` can call them directly:\n\n```java\nstatic int add(int a, int b) { return a + b; }\n```\n\nArguments are passed by value for primitives. A method whose return type is `void` returns nothing."
+            },
+            {
+              "kind": "example",
+              "language": "java",
+              "code": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        System.out.println(isPrime(sc.nextInt()));\n    }\n}\n\n// (method shown separately)\n// static boolean isPrime(int n) { ... }",
+              "explanation": "Factor out logic into a method, then call it from main. Keep each method focused on one job."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "java-fn-prime",
+              "title": "Count primes up to n",
+              "prompt": "Write a `static boolean isPrime(int n)` helper and use it: read n and print how many primes are in 2..n.",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    static boolean isPrime(int n) {\n        // return true if n is prime\n        return false;\n    }\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        // print how many primes in 2..n\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "up to 10",
+                  "input": "10\n",
+                  "expectedOutput": "4"
+                },
+                {
+                  "id": "s2",
+                  "label": "up to 2",
+                  "input": "2\n",
+                  "expectedOutput": "1"
+                },
+                {
+                  "id": "s3",
+                  "label": "up to 30",
+                  "input": "30\n",
+                  "expectedOutput": "10",
+                  "hidden": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "java-arrays",
+          "title": "Arrays",
+          "prerequisites": [
+            "java-methods"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "An **array** is a fixed-length, indexed sequence: `int[] a = new int[n];` with indices `0..n-1` and length `a.length`. Out-of-range access throws `ArrayIndexOutOfBoundsException` (unlike C, Java checks bounds).\n\n```\n  a:  [ 10 | 20 | 30 | 40 ]   a.length == 4\n index    0    1    2    3\n```"
+            },
+            {
+              "kind": "example",
+              "language": "java",
+              "code": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        long sum = 0;\n        for (int x : a) sum += x;\n        System.out.println(sum);\n    }\n}",
+              "explanation": "The enhanced for-loop `for (int x : a)` visits each element. Reads n then n values and sums them."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "java-array-max",
+              "title": "Maximum of an array",
+              "prompt": "Read n then n integers; print the largest.",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        // print the maximum\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "5 values",
+                  "input": "5\n4 8 15 16 23\n",
+                  "expectedOutput": "23"
+                },
+                {
+                  "id": "s2",
+                  "label": "negatives",
+                  "input": "3\n-5 -2 -9\n",
+                  "expectedOutput": "-2"
+                },
+                {
+                  "id": "s3",
+                  "label": "single",
+                  "input": "1\n42\n",
+                  "expectedOutput": "42",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "java-array-sorted",
+              "title": "Sort and print",
+              "prompt": "Read n then n integers. Print them sorted ascending, space-separated on one line. (Hint: `Arrays.sort`.)",
+              "language": "java",
+              "starter": "import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        int[] a = new int[n];\n        for (int i = 0; i < n; i++) a[i] = sc.nextInt();\n        // sort and print space-separated\n    }\n}",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "unsorted",
+                  "input": "5\n4 1 3 5 2\n",
+                  "expectedOutput": "1 2 3 4 5"
+                },
+                {
+                  "id": "s2",
+                  "label": "already sorted",
+                  "input": "3\n1 2 3\n",
+                  "expectedOutput": "1 2 3"
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "java-array-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "How do you get an array's length in Java?",
+                "choices": [
+                  "a.size()",
+                  "a.length",
+                  "len(a)",
+                  "a.count"
+                ],
+                "answer": 1,
+                "explanation": "Arrays expose a `length` field (no parentheses)."
+              },
+              {
+                "id": "q2",
+                "prompt": "What happens on an out-of-bounds array access in Java?",
+                "choices": [
+                  "Undefined behaviour",
+                  "Returns 0",
+                  "Throws ArrayIndexOutOfBoundsException",
+                  "Silently grows the array"
+                ],
+                "answer": 2,
+                "explanation": "Java checks bounds and throws at runtime."
+              }
             ]
           }
         }

@@ -1,75 +1,541 @@
 {
   "id": "c",
   "title": "C Programming Foundations",
-  "summary": "Learn how C turns source into a running program: structure, variables and types, formatted I/O, and control flow — with runnable, compiled exercises.",
+  "summary": "Learn C from the ground up: the compile model, types and printf/scanf, operators, control flow, loops, functions, arrays and strings — each concept backed by a runnable, auto-graded exercise.",
   "language": "c",
   "order": 20,
   "prerequisites": [],
   "chapters": [
     {
-      "id": "first-programs",
-      "title": "Your First C Programs",
+      "id": "basics",
+      "title": "Programs, Types and I/O",
       "concepts": [
         {
-          "id": "structure-and-printf",
-          "title": "Program Structure and printf",
+          "id": "hello-and-compile",
+          "title": "Your First Program",
           "prerequisites": [],
           "blocks": [
-            { "kind": "prose", "markdown": "Every C program starts executing at `main`. You `#include` headers to use library functions — `<stdio.h>` provides `printf` for output.\n\n`printf` writes formatted text. `\\n` is a newline escape. `main` returns an `int` status code (0 means success)." },
-            { "kind": "example", "language": "c", "code": "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello, Ion!\\n\");\n    return 0;\n}", "explanation": "Include stdio.h, define main, print one line, return success. C needs a semicolon after each statement and braces around the function body." },
-            { "kind": "prose", "markdown": "**Common pitfall:** forgetting the semicolon or the `\\n`. Unlike Python, whitespace and indentation do not affect meaning in C — braces and semicolons do." }
+            {
+              "kind": "prose",
+              "markdown": "C is a **compiled** language. Your source text is translated by a compiler into a native executable before it runs:\n\n```\n  hello.c  ──(compiler)──▶  a.out  ──(run)──▶  output\n```\n\nEvery C program starts executing at `main`. `#include <stdio.h>` brings in the standard I/O functions like `printf`. `return 0;` from `main` signals success."
+            },
+            {
+              "kind": "example",
+              "language": "c",
+              "code": "#include <stdio.h>\n\nint main(void) {\n    printf(\"Hello, Ion!\\n\");\n    return 0;\n}",
+              "explanation": "The `\\n` is an escape sequence meaning newline — `printf`, unlike Python's print, does *not* add one for you."
+            },
+            {
+              "kind": "prose",
+              "markdown": "A statement ends with a semicolon `;`. Braces `{ }` group a block. White-space and indentation are for humans; the compiler ignores them."
+            }
           ],
           "exercises": [
             {
               "id": "c-hello",
               "title": "Print two lines",
-              "prompt": "Print `Hello, world!` on the first line and `Compiled with C` on the second.",
+              "prompt": "Print `Hello, world!` on the first line and `Learning C` on the second.",
               "language": "c",
-              "starter": "#include <stdio.h>\n\nint main(void) {\n    /* print two lines here */\n    return 0;\n}",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    // print two lines\n    return 0;\n}\n",
               "samples": [
-                { "id": "only", "label": "Expected output", "input": "", "expectedOutput": "Hello, world!\nCompiled with C" }
-              ]
-            }
-          ]
-        },
-        {
-          "id": "variables-and-scanf",
-          "title": "Variables, Types and scanf",
-          "prerequisites": ["structure-and-printf"],
-          "blocks": [
-            { "kind": "prose", "markdown": "C is **statically typed**: every variable has a declared type. `int` holds whole numbers; `double` holds decimals. You read input with `scanf`, passing the **address** of a variable with `&`.\n\n`printf`/`scanf` use format specifiers: `%d` for `int`, `%lf` for `double` (read), `%f` to print a `double`." },
-            { "kind": "example", "language": "c", "code": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    printf(\"%d\\n\", n * n);\n    return 0;\n}", "explanation": "Declare n, read an integer into it with &n, then print its square. If the input is 6, the output is 36." }
-          ],
-          "exercises": [
-            {
-              "id": "c-square",
-              "title": "Square an integer",
-              "prompt": "Read one integer with scanf and print its square followed by a newline.",
-              "language": "c",
-              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    /* print n squared */\n    return 0;\n}",
-              "samples": [
-                { "id": "s1", "label": "6 -> 36", "input": "6\n", "expectedOutput": "36" },
-                { "id": "s2", "label": "9 -> 81", "input": "9\n", "expectedOutput": "81" }
-              ]
-            },
-            {
-              "id": "c-sum-two",
-              "title": "Sum two integers",
-              "prompt": "Read two integers separated by whitespace and print their sum.",
-              "language": "c",
-              "starter": "#include <stdio.h>\n\nint main(void) {\n    int a, b;\n    scanf(\"%d %d\", &a, &b);\n    /* print a + b */\n    return 0;\n}",
-              "samples": [
-                { "id": "s1", "label": "3 4 -> 7", "input": "3 4\n", "expectedOutput": "7" },
-                { "id": "s2", "label": "100 -58 -> 42", "input": "100 -58\n", "expectedOutput": "42", "hidden": true }
+                {
+                  "id": "only",
+                  "label": "Expected output",
+                  "input": "",
+                  "expectedOutput": "Hello, world!\nLearning C"
+                }
               ]
             }
           ],
           "assessment": {
             "id": "c-basics-check",
             "questions": [
-              { "id": "q1", "prompt": "Why does scanf need &n to read into an int n?", "choices": ["To copy n by value", "To pass the address so scanf can store into n", "To convert n to a string", "It is optional"], "answer": 1, "explanation": "scanf must write to your variable, so it needs the variable's address (&n), not its value." },
-              { "id": "q2", "prompt": "Which format specifier prints an int with printf?", "choices": ["%f", "%s", "%d", "%lf"], "answer": 2, "explanation": "%d prints an int. %f prints a double, %s a string." },
-              { "id": "q3", "prompt": "What does main returning 0 conventionally mean?", "choices": ["An error occurred", "Success", "Nothing", "The program loops"], "answer": 1, "explanation": "A 0 exit status conventionally signals successful completion." }
+              {
+                "id": "q1",
+                "prompt": "What does `\\n` do inside a printf string?",
+                "choices": [
+                  "Prints a backslash and n",
+                  "Inserts a newline",
+                  "Ends the program",
+                  "Nothing"
+                ],
+                "answer": 1,
+                "explanation": "\\n is the newline escape sequence."
+              },
+              {
+                "id": "q2",
+                "prompt": "Where does a C program begin executing?",
+                "choices": [
+                  "The first line of the file",
+                  "The first #include",
+                  "The main function",
+                  "Anywhere"
+                ],
+                "answer": 2,
+                "explanation": "Execution starts at main."
+              }
+            ]
+          }
+        },
+        {
+          "id": "variables-and-scanf",
+          "title": "Variables, Types and Input",
+          "prerequisites": [
+            "hello-and-compile"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "C is **statically typed**: every variable has a declared type. Common ones:\n\n| Type | Holds | printf/scanf |\n| --- | --- | --- |\n| `int` | whole numbers | `%d` |\n| `double` | real numbers | `%f` (print), `%lf` (scan) |\n| `char` | one character | `%c` |\n\nRead input with `scanf`. You pass the **address** of a variable with `&` so scanf can store into it."
+            },
+            {
+              "kind": "example",
+              "language": "c",
+              "code": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    printf(\"%d\\n\", n * n);\n    return 0;\n}",
+              "explanation": "Reads one integer and prints its square. `&n` gives scanf the location to write; forgetting the `&` is the classic beginner bug."
+            },
+            {
+              "kind": "prose",
+              "markdown": "Integer division truncates: `7 / 2` is `3`. For a real result make an operand a double: `7.0 / 2` is `3.5`. The remainder operator `%` works on ints: `7 % 2` is `1`."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "c-square",
+              "title": "Square an integer",
+              "prompt": "Read one integer and print its square.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    // print n squared\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "6 → 36",
+                  "input": "6\n",
+                  "expectedOutput": "36"
+                },
+                {
+                  "id": "s2",
+                  "label": "-4 → 16",
+                  "input": "-4\n",
+                  "expectedOutput": "16",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "c-sum-two",
+              "title": "Sum of two integers",
+              "prompt": "Read two integers (separated by whitespace) and print their sum.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int a, b;\n    scanf(\"%d %d\", &a, &b);\n    // print a + b\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "3 4 → 7",
+                  "input": "3 4\n",
+                  "expectedOutput": "7"
+                },
+                {
+                  "id": "s2",
+                  "label": "10 -15 → -5",
+                  "input": "10 -15\n",
+                  "expectedOutput": "-5"
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "c-io-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "Why does scanf need `&n`?",
+                "choices": [
+                  "To copy n",
+                  "To pass the address so scanf can store into n",
+                  "It is optional",
+                  "To convert the type"
+                ],
+                "answer": 1,
+                "explanation": "scanf writes through the pointer you give it."
+              },
+              {
+                "id": "q2",
+                "prompt": "What is the value of `7 / 2` for int operands?",
+                "choices": [
+                  "3.5",
+                  "3",
+                  "4",
+                  "1"
+                ],
+                "answer": 1,
+                "explanation": "Integer division truncates toward zero → 3."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control",
+      "title": "Control Flow and Loops",
+      "concepts": [
+        {
+          "id": "if-else",
+          "title": "Conditions",
+          "prerequisites": [
+            "variables-and-scanf"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "`if (condition) { ... } else { ... }` branches on a condition. In C any **non-zero** value is true and `0` is false. Comparisons `== != < <= > >=` yield 1 or 0. Combine with `&&` (and), `||` (or), `!` (not).\n\n**Classic trap:** `=` is assignment, `==` is comparison. `if (x = 0)` assigns and is always false."
+            },
+            {
+              "kind": "example",
+              "language": "c",
+              "code": "#include <stdio.h>\n\nint main(void) {\n    int x;\n    scanf(\"%d\", &x);\n    if (x > 0) printf(\"positive\\n\");\n    else if (x < 0) printf(\"negative\\n\");\n    else printf(\"zero\\n\");\n    return 0;\n}",
+              "explanation": "Exactly one branch runs. Braces are optional for a single statement but recommended."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "c-even-odd",
+              "title": "Even or odd",
+              "prompt": "Read an integer and print `even` or `odd`.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    // print even or odd\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "8 → even",
+                  "input": "8\n",
+                  "expectedOutput": "even"
+                },
+                {
+                  "id": "s2",
+                  "label": "3 → odd",
+                  "input": "3\n",
+                  "expectedOutput": "odd"
+                },
+                {
+                  "id": "s3",
+                  "label": "0 → even",
+                  "input": "0\n",
+                  "expectedOutput": "even",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "c-max3",
+              "title": "Largest of three",
+              "prompt": "Read three integers and print the largest.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int a, b, c;\n    scanf(\"%d %d %d\", &a, &b, &c);\n    // print the largest\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "3 9 5 → 9",
+                  "input": "3 9 5\n",
+                  "expectedOutput": "9"
+                },
+                {
+                  "id": "s2",
+                  "label": "all equal",
+                  "input": "4 4 4\n",
+                  "expectedOutput": "4"
+                },
+                {
+                  "id": "s3",
+                  "label": "negatives",
+                  "input": "-3 -1 -7\n",
+                  "expectedOutput": "-1",
+                  "hidden": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "c-loops",
+          "title": "Loops",
+          "prerequisites": [
+            "if-else"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "The `for` loop bundles init, condition and step:\n\n```c\nfor (int i = 0; i < n; i++) { /* body */ }\n```\n\nThe `while` loop repeats while its condition holds. `i++` adds 1 to `i`. Accumulate results in a variable declared *before* the loop."
+            },
+            {
+              "kind": "example",
+              "language": "c",
+              "code": "#include <stdio.h>\n\nint main(void) {\n    int n, total = 0;\n    scanf(\"%d\", &n);\n    for (int i = 1; i <= n; i++) total += i;\n    printf(\"%d\\n\", total);\n    return 0;\n}",
+              "explanation": "Sums 1..n. `total += i` is shorthand for `total = total + i`."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "c-sum-to-n",
+              "title": "Sum 1..n",
+              "prompt": "Read n (n ≥ 1) and print the sum 1+2+…+n using a loop.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    // print the sum\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "5 → 15",
+                  "input": "5\n",
+                  "expectedOutput": "15"
+                },
+                {
+                  "id": "s2",
+                  "label": "100 → 5050",
+                  "input": "100\n",
+                  "expectedOutput": "5050",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "c-factorial",
+              "title": "Factorial",
+              "prompt": "Read n (0 ≤ n ≤ 12) and print n!. Recall 0! = 1.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    // print n!\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "5 → 120",
+                  "input": "5\n",
+                  "expectedOutput": "120"
+                },
+                {
+                  "id": "s2",
+                  "label": "0 → 1",
+                  "input": "0\n",
+                  "expectedOutput": "1"
+                },
+                {
+                  "id": "s3",
+                  "label": "10",
+                  "input": "10\n",
+                  "expectedOutput": "3628800",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "c-fib",
+              "title": "Fibonacci term",
+              "prompt": "Read n (0-indexed) and print the n-th Fibonacci number, where F(0)=0, F(1)=1.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    // print F(n)\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "F(0)=0",
+                  "input": "0\n",
+                  "expectedOutput": "0"
+                },
+                {
+                  "id": "s2",
+                  "label": "F(7)=13",
+                  "input": "7\n",
+                  "expectedOutput": "13"
+                },
+                {
+                  "id": "s3",
+                  "label": "F(10)=55",
+                  "input": "10\n",
+                  "expectedOutput": "55",
+                  "hidden": true
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "c-loop-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "In `for (int i = 0; i < n; i++)`, when does the body stop running?",
+                "choices": [
+                  "When i == n",
+                  "When i > n",
+                  "After exactly n+1 runs",
+                  "Never"
+                ],
+                "answer": 0,
+                "explanation": "The condition i < n fails once i reaches n, so it runs for i = 0..n-1."
+              },
+              {
+                "id": "q2",
+                "prompt": "What is `total += i` shorthand for?",
+                "choices": [
+                  "total = i",
+                  "total = total + i",
+                  "total == total + i",
+                  "i = total + i"
+                ],
+                "answer": 1,
+                "explanation": "Compound assignment adds i into total."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "functions-arrays",
+      "title": "Functions, Arrays and Strings",
+      "concepts": [
+        {
+          "id": "c-functions",
+          "title": "Functions",
+          "prerequisites": [
+            "c-loops"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "A function has a return type, a name, parameters and a body:\n\n```c\nint add(int a, int b) { return a + b; }\n```\n\nDefine (or declare) a function before you call it. Arguments are passed **by value** — the function gets a copy, so changing a parameter does not change the caller's variable."
+            },
+            {
+              "kind": "example",
+              "language": "c",
+              "code": "#include <stdio.h>\n\nint gcd(int a, int b) {\n    while (b != 0) { int t = a % b; a = b; b = t; }\n    return a;\n}\n\nint main(void) {\n    int x, y;\n    scanf(\"%d %d\", &x, &y);\n    printf(\"%d\\n\", gcd(x, y));\n    return 0;\n}",
+              "explanation": "Euclid's algorithm for the greatest common divisor, wrapped in a reusable function."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "c-fn-gcd",
+              "title": "GCD function",
+              "prompt": "Write a function `gcd(a, b)` and use it: read two positive integers and print their greatest common divisor.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint gcd(int a, int b) {\n    // return the gcd\n    return 0;\n}\n\nint main(void) {\n    int a, b;\n    scanf(\"%d %d\", &a, &b);\n    printf(\"%d\\n\", gcd(a, b));\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "gcd(12,18)=6",
+                  "input": "12 18\n",
+                  "expectedOutput": "6"
+                },
+                {
+                  "id": "s2",
+                  "label": "coprime",
+                  "input": "7 13\n",
+                  "expectedOutput": "1"
+                },
+                {
+                  "id": "s3",
+                  "label": "gcd(100,80)",
+                  "input": "100 80\n",
+                  "expectedOutput": "20",
+                  "hidden": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "c-arrays",
+          "title": "Arrays",
+          "prerequisites": [
+            "c-functions"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "An **array** is a fixed-size block of same-typed values stored next to each other. `int a[5];` has indices 0..4. There is no bounds checking — reading `a[5]` is undefined behaviour.\n\n```\n  a:  [ 10 | 20 | 30 | 40 | 50 ]\n index    0    1    2    3    4\n```\n\nA typical pattern reads a count then that many values into an array."
+            },
+            {
+              "kind": "example",
+              "language": "c",
+              "code": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    int a[1000];\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    long sum = 0;\n    for (int i = 0; i < n; i++) sum += a[i];\n    printf(\"%ld\\n\", sum);\n    return 0;\n}",
+              "explanation": "Reads n then n integers, then sums them. Declare the array large enough for the stated limits."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "c-array-max",
+              "title": "Maximum of an array",
+              "prompt": "Read n, then n integers. Print the largest.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    int a[1000];\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    // print the maximum\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "5 values",
+                  "input": "5\n4 8 15 16 23\n",
+                  "expectedOutput": "23"
+                },
+                {
+                  "id": "s2",
+                  "label": "negatives",
+                  "input": "3\n-5 -2 -9\n",
+                  "expectedOutput": "-2"
+                },
+                {
+                  "id": "s3",
+                  "label": "single",
+                  "input": "1\n42\n",
+                  "expectedOutput": "42",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "c-array-reverse",
+              "title": "Reverse an array",
+              "prompt": "Read n, then n integers, and print them in reverse order, space-separated on one line.",
+              "language": "c",
+              "starter": "#include <stdio.h>\n\nint main(void) {\n    int n;\n    scanf(\"%d\", &n);\n    int a[1000];\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    // print them reversed, space-separated\n    return 0;\n}\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "1 2 3",
+                  "input": "3\n1 2 3\n",
+                  "expectedOutput": "3 2 1"
+                },
+                {
+                  "id": "s2",
+                  "label": "single",
+                  "input": "1\n7\n",
+                  "expectedOutput": "7"
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "c-array-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "What is the valid index range of `int a[5]`?",
+                "choices": [
+                  "1..5",
+                  "0..5",
+                  "0..4",
+                  "0..6"
+                ],
+                "answer": 2,
+                "explanation": "Indices run 0..4 for size 5; a[5] is out of bounds."
+              },
+              {
+                "id": "q2",
+                "prompt": "How are C arrays passed to functions?",
+                "choices": [
+                  "By value (a full copy)",
+                  "As a pointer to the first element",
+                  "By reference with bounds",
+                  "They cannot be passed"
+                ],
+                "answer": 1,
+                "explanation": "An array decays to a pointer; the callee does not get size information automatically."
+              }
             ]
           }
         }

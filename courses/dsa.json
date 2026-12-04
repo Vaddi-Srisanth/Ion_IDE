@@ -1,36 +1,94 @@
 {
   "id": "dsa",
   "title": "Data Structures & Algorithms: Foundations",
-  "summary": "Reason about efficiency and search. Big-O thinking, arrays, and the step from linear to binary search — with runnable Python exercises graded on real inputs.",
+  "summary": "Build algorithmic thinking: complexity and Big-O, linear and binary search, elementary sorting, recursion, and stacks & queues — with runnable, auto-graded Python exercises. Examples use Python for clarity; the ideas transfer to any language.",
   "language": "python",
   "order": 40,
-  "prerequisites": ["python"],
+  "prerequisites": [],
   "chapters": [
     {
-      "id": "efficiency",
+      "id": "complexity",
       "title": "Thinking About Efficiency",
       "concepts": [
         {
           "id": "big-o",
-          "title": "Big-O: How Work Grows",
+          "title": "Complexity and Big-O",
           "prerequisites": [],
           "blocks": [
-            { "kind": "prose", "markdown": "We compare algorithms by how their work **grows** as the input size *n* grows, ignoring constant factors. This is **Big-O** notation.\n\n- **O(1)** — constant: one array index lookup.\n- **O(log n)** — halving each step: binary search.\n- **O(n)** — one pass: summing a list.\n- **O(n²)** — nested passes: comparing every pair.\n\nBig-O describes the *shape* of growth, so an O(log n) algorithm eventually beats an O(n) one as n grows, regardless of constants." },
-            { "kind": "example", "language": "python", "code": "# O(n): one loop over the data\ntotal = 0\nfor x in data:\n    total += x\n\n# O(n^2): a loop inside a loop\nfor i in range(len(data)):\n    for j in range(len(data)):\n        compare(data[i], data[j])", "explanation": "The first does n units of work; the second does n*n. At n = 1000 that is 1,000 vs 1,000,000." }
+            {
+              "kind": "prose",
+              "markdown": "When inputs grow, we care how the *work* grows — not the exact milliseconds, which depend on the machine. **Big-O** describes the growth rate of the number of basic steps as the input size *n* grows, ignoring constants.\n\n| Big-O | Name | Example |\n| --- | --- | --- |\n| O(1) | constant | array index `a[i]` |\n| O(log n) | logarithmic | binary search |\n| O(n) | linear | scan a list once |\n| O(n log n) | linearithmic | good sorting |\n| O(n²) | quadratic | nested loops over the list |\n\nAs a feel for scale, for n = 1,000,000: O(log n) ≈ 20 steps, O(n) ≈ a million, O(n²) ≈ a trillion."
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "# O(n): one pass\ntotal = 0\nfor x in data:        # n iterations\n    total += x\n\n# O(n^2): a pass inside a pass\ncount = 0\nfor i in range(n):    # n times\n    for j in range(n): # n times each\n        count += 1     # n*n steps",
+              "explanation": "Count the most-nested repeated operation. A loop inside a loop over the same n is O(n²)."
+            },
+            {
+              "kind": "prose",
+              "markdown": "Rules of thumb: drop constant factors (O(2n) → O(n)); keep the fastest-growing term (O(n² + n) → O(n²)); sequential loops add (O(n) + O(n) = O(n)); nested loops multiply."
+            }
           ],
           "exercises": [
             {
-              "id": "dsa-max",
-              "title": "Maximum in one pass",
-              "prompt": "Read n on the first line, then n integers on the second line (space-separated). Print the largest in a single O(n) pass. (You may read the line and split it.)",
+              "id": "dsa-count-pairs",
+              "title": "Count equal pairs (brute force)",
+              "prompt": "Read n then n integers. Print the number of index pairs (i, j) with i < j and a[i] == a[j]. A direct O(n²) double loop is fine here.",
               "language": "python",
-              "starter": "n = int(input())\nvalues = list(map(int, input().split()))\n# print the maximum value\n",
+              "starter": "n = int(input())\na = [int(x) for x in input().split()]\n# count pairs i<j with a[i]==a[j]\n",
               "samples": [
-                { "id": "s1", "label": "5 values", "input": "5\n3 9 2 9 4\n", "expectedOutput": "9" },
-                { "id": "s2", "label": "negatives", "input": "3\n-5 -2 -9\n", "expectedOutput": "-2", "hidden": true }
+                {
+                  "id": "s1",
+                  "label": "two equal",
+                  "input": "4\n1 2 2 3\n",
+                  "expectedOutput": "1"
+                },
+                {
+                  "id": "s2",
+                  "label": "all equal",
+                  "input": "3\n5 5 5\n",
+                  "expectedOutput": "3"
+                },
+                {
+                  "id": "s3",
+                  "label": "none equal",
+                  "input": "3\n1 2 3\n",
+                  "expectedOutput": "0",
+                  "hidden": true
+                }
               ]
             }
-          ]
+          ],
+          "assessment": {
+            "id": "dsa-bigo-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "What is the time complexity of accessing `a[i]` in an array?",
+                "choices": [
+                  "O(1)",
+                  "O(log n)",
+                  "O(n)",
+                  "O(n²)"
+                ],
+                "answer": 0,
+                "explanation": "Array indexing is constant time — the address is computed directly."
+              },
+              {
+                "id": "q2",
+                "prompt": "Two separate (not nested) loops over n elements are together:",
+                "choices": [
+                  "O(n²)",
+                  "O(2n) = O(n)",
+                  "O(log n)",
+                  "O(1)"
+                ],
+                "answer": 1,
+                "explanation": "Sequential loops add; constants drop, so O(n)."
+              }
+            ]
+          }
         }
       ]
     },
@@ -39,33 +97,347 @@
       "title": "Searching",
       "concepts": [
         {
-          "id": "linear-vs-binary",
-          "title": "Linear Search vs Binary Search",
-          "prerequisites": ["big-o"],
+          "id": "linear-binary",
+          "title": "Linear and Binary Search",
+          "prerequisites": [
+            "big-o"
+          ],
           "blocks": [
-            { "kind": "prose", "markdown": "**Linear search** checks each element in turn — O(n), and works on any list.\n\n**Binary search** needs a **sorted** list. It checks the middle, then discards the half that cannot contain the target, repeating — O(log n). Halving 1,000,000 items reaches the answer in ~20 steps." },
-            { "kind": "example", "language": "python", "code": "def binary_search(a, target):\n    lo, hi = 0, len(a) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if a[mid] == target:\n            return mid\n        if a[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1", "explanation": "lo/hi bracket the search range. Each step compares the middle and discards half. Returns the index, or -1 if absent." }
+            {
+              "kind": "prose",
+              "markdown": "**Linear search** checks each element until it finds the target — O(n), works on any list.\n\n**Binary search** needs a **sorted** list. It repeatedly halves the search range by comparing the target to the middle element — O(log n).\n\n```\n sorted:  2  5  8  12  16  23  38      target = 16\n          lo          mid          hi\n 16 > 12  → discard the left half, search the right\n                     lo  mid  hi\n 16 < 23  → discard the right, narrow to 16 → found\n```"
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "def binary_search(a, target):\n    lo, hi = 0, len(a) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if a[mid] == target:\n            return mid\n        elif a[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1",
+              "explanation": "Returns the index of target or -1. Each step throws away half the remaining range, so it finishes in about log₂(n) comparisons."
+            }
           ],
           "exercises": [
             {
-              "id": "dsa-linear-search",
-              "title": "Find the index",
-              "prompt": "Read n, then n integers (space-separated), then a target integer on its own line. Print the 0-based index of the first occurrence of the target, or -1 if it is not present.",
+              "id": "dsa-binary-search",
+              "title": "Binary search",
+              "prompt": "Read n, then n sorted integers, then a target t. Print the 0-based index of t, or -1 if absent. Use binary search.",
               "language": "python",
-              "starter": "n = int(input())\nvalues = list(map(int, input().split()))\ntarget = int(input())\n# print the index of target in values, or -1\n",
+              "starter": "n = int(input())\na = [int(x) for x in input().split()]\nt = int(input())\n# print the index of t or -1 using binary search\n",
               "samples": [
-                { "id": "s1", "label": "found", "input": "5\n10 20 30 40 50\n30\n", "expectedOutput": "2" },
-                { "id": "s2", "label": "absent", "input": "4\n1 2 3 4\n9\n", "expectedOutput": "-1" },
-                { "id": "s3", "label": "first match", "input": "5\n7 7 7 7 7\n7\n", "expectedOutput": "0", "hidden": true }
+                {
+                  "id": "s1",
+                  "label": "present",
+                  "input": "7\n2 5 8 12 16 23 38\n16\n",
+                  "expectedOutput": "4"
+                },
+                {
+                  "id": "s2",
+                  "label": "absent",
+                  "input": "7\n2 5 8 12 16 23 38\n17\n",
+                  "expectedOutput": "-1"
+                },
+                {
+                  "id": "s3",
+                  "label": "first",
+                  "input": "3\n1 2 3\n1\n",
+                  "expectedOutput": "0",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "dsa-lower-bound",
+              "title": "Count values below a threshold",
+              "prompt": "Read n, then n sorted integers, then a value x. Print how many elements are strictly less than x. (A linear scan is acceptable; binary search is the O(log n) way.)",
+              "language": "python",
+              "starter": "n = int(input())\na = [int(x) for x in input().split()]\nx = int(input())\n# print how many elements are < x\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "some below",
+                  "input": "5\n1 3 5 7 9\n6\n",
+                  "expectedOutput": "3"
+                },
+                {
+                  "id": "s2",
+                  "label": "none below",
+                  "input": "3\n5 6 7\n5\n",
+                  "expectedOutput": "0"
+                },
+                {
+                  "id": "s3",
+                  "label": "all below",
+                  "input": "3\n1 2 3\n10\n",
+                  "expectedOutput": "3",
+                  "hidden": true
+                }
               ]
             }
           ],
           "assessment": {
             "id": "dsa-search-check",
             "questions": [
-              { "id": "q1", "prompt": "What must be true to use binary search?", "choices": ["The list is sorted", "The list is short", "The list has no duplicates", "The list is numeric"], "answer": 0, "explanation": "Binary search relies on order to discard half the range each step; the list must be sorted." },
-              { "id": "q2", "prompt": "Roughly how many steps does binary search take on 1,000,000 sorted items?", "choices": ["About 1,000,000", "About 1,000", "About 20", "About 2"], "answer": 2, "explanation": "log2(1,000,000) ≈ 20, because each step halves the range." },
-              { "id": "q3", "prompt": "What is the time complexity of linear search?", "choices": ["O(1)", "O(log n)", "O(n)", "O(n^2)"], "answer": 2, "explanation": "Linear search may examine every element once, which is O(n)." }
+              {
+                "id": "q1",
+                "prompt": "What must be true to use binary search?",
+                "choices": [
+                  "The list is sorted",
+                  "The list has no duplicates",
+                  "The list is small",
+                  "Nothing special"
+                ],
+                "answer": 0,
+                "explanation": "Binary search relies on order to decide which half to discard."
+              },
+              {
+                "id": "q2",
+                "prompt": "Binary search on a million elements takes about how many comparisons?",
+                "choices": [
+                  "~1,000,000",
+                  "~1,000",
+                  "~20",
+                  "~1"
+                ],
+                "answer": 2,
+                "explanation": "log₂(1,000,000) ≈ 20."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sorting-recursion",
+      "title": "Sorting and Recursion",
+      "concepts": [
+        {
+          "id": "elementary-sorting",
+          "title": "Elementary Sorting",
+          "prerequisites": [
+            "linear-binary"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "**Selection sort** repeatedly finds the smallest remaining element and places it next. It makes about n²/2 comparisons → O(n²). Simple, but slow for large n.\n\n```\n [ 29 | 10 | 14 | 37 | 13 ]\n  find min (10), swap to front →\n [ 10 | 29 | 14 | 37 | 13 ]\n  find min of the rest (13), swap →\n [ 10 | 13 | 14 | 37 | 29 ]  ...and so on\n```\n\nReal libraries use O(n log n) algorithms (merge sort, Timsort). Understanding a simple O(n²) sort first makes the faster ones easier to appreciate."
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "def selection_sort(a):\n    for i in range(len(a)):\n        m = i\n        for j in range(i + 1, len(a)):\n            if a[j] < a[m]:\n                m = j\n        a[i], a[m] = a[m], a[i]\n    return a",
+              "explanation": "The outer loop fixes position i; the inner loop finds the minimum of the unsorted tail and swaps it into place."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "dsa-selection-sort",
+              "title": "Selection sort",
+              "prompt": "Read n then n integers. Print them sorted ascending, space-separated, implementing selection sort yourself (do not call sorted/sort).",
+              "language": "python",
+              "starter": "n = int(input())\na = [int(x) for x in input().split()]\n# selection-sort a in place, then print space-separated\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "unsorted",
+                  "input": "5\n29 10 14 37 13\n",
+                  "expectedOutput": "10 13 14 29 37"
+                },
+                {
+                  "id": "s2",
+                  "label": "reverse",
+                  "input": "4\n4 3 2 1\n",
+                  "expectedOutput": "1 2 3 4"
+                },
+                {
+                  "id": "s3",
+                  "label": "single",
+                  "input": "1\n7\n",
+                  "expectedOutput": "7",
+                  "hidden": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "recursion",
+          "title": "Recursion",
+          "prerequisites": [
+            "elementary-sorting"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "A **recursive** function calls itself on a smaller input until it reaches a **base case** that it can answer directly. Every recursion needs: (1) a base case, and (2) progress toward it.\n\n```\n factorial(4)\n   = 4 * factorial(3)\n       = 3 * factorial(2)\n           = 2 * factorial(1)\n               = 1              (base case)\n   unwinds → 2 → 6 → 24\n```"
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "def fib(n):\n    if n < 2:        # base cases: fib(0)=0, fib(1)=1\n        return n\n    return fib(n - 1) + fib(n - 2)",
+              "explanation": "Clear but exponential — it recomputes the same values. For large n, prefer the iterative version or memoization."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "dsa-fib",
+              "title": "Fibonacci (any method)",
+              "prompt": "Read n and print the n-th Fibonacci number (F(0)=0, F(1)=1). Any correct method is accepted; an iterative solution scales best.",
+              "language": "python",
+              "starter": "n = int(input())\n# print F(n)\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "F(0)",
+                  "input": "0\n",
+                  "expectedOutput": "0"
+                },
+                {
+                  "id": "s2",
+                  "label": "F(10)",
+                  "input": "10\n",
+                  "expectedOutput": "55"
+                },
+                {
+                  "id": "s3",
+                  "label": "F(30)",
+                  "input": "30\n",
+                  "expectedOutput": "832040",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "dsa-digit-sum",
+              "title": "Recursive digit sum",
+              "prompt": "Read a non-negative integer and print the sum of its digits, using recursion.",
+              "language": "python",
+              "starter": "def digit_sum(n):\n    # base case + recursive case\n    pass\n\nn = int(input())\nprint(digit_sum(n))\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "1234",
+                  "input": "1234\n",
+                  "expectedOutput": "10"
+                },
+                {
+                  "id": "s2",
+                  "label": "single",
+                  "input": "7\n",
+                  "expectedOutput": "7"
+                },
+                {
+                  "id": "s3",
+                  "label": "zero",
+                  "input": "0\n",
+                  "expectedOutput": "0",
+                  "hidden": true
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "dsa-recursion-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "What does every recursive function require?",
+                "choices": [
+                  "A loop",
+                  "A base case and progress toward it",
+                  "Global variables",
+                  "At least two parameters"
+                ],
+                "answer": 1,
+                "explanation": "Without a reachable base case the recursion never terminates."
+              },
+              {
+                "id": "q2",
+                "prompt": "Selection sort has what time complexity?",
+                "choices": [
+                  "O(n)",
+                  "O(n log n)",
+                  "O(n²)",
+                  "O(log n)"
+                ],
+                "answer": 2,
+                "explanation": "Two nested loops over n give ~n²/2 comparisons → O(n²)."
+              }
+            ]
+          }
+        },
+        {
+          "id": "stacks-queues",
+          "title": "Stacks and Queues",
+          "prerequisites": [
+            "recursion"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "A **stack** is Last-In-First-Out (LIFO): you push and pop at the same end. A **queue** is First-In-First-Out (FIFO): you add at the back and remove from the front.\n\n```\n stack (LIFO):  push 1,2,3 → [1,2,3]  pop → 3\n queue (FIFO):  enqueue 1,2,3 → front[1,2,3]back  dequeue → 1\n```\n\nIn Python a list works as a stack (`append`/`pop`). Stacks power undo, function calls, and bracket-matching."
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "def balanced(s):\n    stack = []\n    pairs = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\n    for ch in s:\n        if ch in \"([{\":\n            stack.append(ch)\n        elif ch in \")]}\":\n            if not stack or stack.pop() != pairs[ch]:\n                return False\n    return not stack",
+              "explanation": "Bracket matching: push openers, and on each closer the top of the stack must be its matching opener. Balanced only if the stack ends empty."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "dsa-balanced",
+              "title": "Balanced brackets",
+              "prompt": "Read one line containing brackets `()[]{}` (and possibly other characters). Print `yes` if the brackets are balanced and correctly nested, otherwise `no`.",
+              "language": "python",
+              "starter": "s = input()\n# print yes or no\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "balanced",
+                  "input": "([]{})\n",
+                  "expectedOutput": "yes"
+                },
+                {
+                  "id": "s2",
+                  "label": "mismatched",
+                  "input": "([)]\n",
+                  "expectedOutput": "no"
+                },
+                {
+                  "id": "s3",
+                  "label": "unclosed",
+                  "input": "(((\n",
+                  "expectedOutput": "no",
+                  "hidden": true
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "dsa-stack-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "A stack removes elements in what order?",
+                "choices": [
+                  "First-in-first-out",
+                  "Last-in-first-out",
+                  "Sorted order",
+                  "Random"
+                ],
+                "answer": 1,
+                "explanation": "Stacks are LIFO; the most recently pushed item pops first."
+              },
+              {
+                "id": "q2",
+                "prompt": "Which real feature is naturally modelled by a stack?",
+                "choices": [
+                  "A print queue",
+                  "Undo history",
+                  "A leaderboard",
+                  "A hash table"
+                ],
+                "answer": 1,
+                "explanation": "Undo pops the most recent action first — LIFO."
+              }
             ]
           }
         }

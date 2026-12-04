@@ -1,7 +1,7 @@
 {
   "id": "python",
   "title": "Python Foundations",
-  "summary": "Start programming in Python: values, input and output, arithmetic, decisions and loops — each idea reinforced by a runnable exercise.",
+  "summary": "Learn Python from zero: values, I/O, arithmetic, decisions, loops, strings, lists, dictionaries and functions — every idea reinforced by a runnable, auto-graded exercise.",
   "language": "python",
   "order": 10,
   "prerequisites": [],
@@ -15,9 +15,20 @@
           "title": "Values and Output",
           "prerequisites": [],
           "blocks": [
-            { "kind": "prose", "markdown": "A **program** is a sequence of instructions the computer runs top to bottom. The most common first instruction is to *print* something to the screen.\n\nIn Python, `print(...)` writes its arguments followed by a newline. Text values are called **strings** and are written inside quotes." },
-            { "kind": "example", "language": "python", "code": "print(\"Hello, Ion!\")\nprint(\"Learning Python\")", "explanation": "Each print statement writes one line. Running this produces two lines of output." },
-            { "kind": "prose", "markdown": "Numbers are written without quotes. `print` can take several values separated by commas; it joins them with a single space.\n\n```python\nprint(\"Age:\", 21)   # Age: 21\n```" }
+            {
+              "kind": "prose",
+              "markdown": "A **program** is a list of instructions the computer runs from top to bottom. Your very first instruction is usually to *print* something to the screen.\n\nIn Python, `print(...)` writes its arguments and then moves to a new line. Pieces of text are called **strings** and are written inside quotes — single `'...'` or double `\"...\"`, your choice."
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "print(\"Hello, Ion!\")\nprint(\"Learning Python\")",
+              "explanation": "Two `print` calls produce two lines. The second `print` starts on its own line because the first one ended with a newline automatically."
+            },
+            {
+              "kind": "prose",
+              "markdown": "Numbers are written **without** quotes. You can pass several values to one `print`, separated by commas, and Python joins them with a single space:\n\n```python\nprint(\"Age:\", 21)   # Age: 21\n```\n\nText flows through a program like this:\n\n```\n  source code  ──▶  python interpreter  ──▶  output (stdout)\n  print(\"hi\")                               hi\n```"
+            }
           ],
           "exercises": [
             {
@@ -27,19 +38,66 @@
               "language": "python",
               "starter": "# Write two print statements below\n",
               "samples": [
-                { "id": "only", "label": "Expected output", "input": "", "expectedOutput": "Hello, world!\nI am learning Python" }
+                {
+                  "id": "only",
+                  "label": "Expected output",
+                  "input": "",
+                  "expectedOutput": "Hello, world!\nI am learning Python"
+                }
               ]
             }
-          ]
+          ],
+          "assessment": {
+            "id": "py-output-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "What does `print(\"A\", \"B\")` output?",
+                "choices": [
+                  "AB",
+                  "A B",
+                  "A,B",
+                  "A\\nB"
+                ],
+                "answer": 1,
+                "explanation": "Commas in print insert a single space between values."
+              },
+              {
+                "id": "q2",
+                "prompt": "Which of these is a string?",
+                "choices": [
+                  "42",
+                  "3.14",
+                  "\"42\"",
+                  "True"
+                ],
+                "answer": 2,
+                "explanation": "Quotes make a value a string, even if it contains digits."
+              }
+            ]
+          }
         },
         {
           "id": "input-and-arithmetic",
           "title": "Input and Arithmetic",
-          "prerequisites": ["values-and-output"],
+          "prerequisites": [
+            "values-and-output"
+          ],
           "blocks": [
-            { "kind": "prose", "markdown": "`input()` reads one line the user types and returns it **as a string**. To do maths with it you must convert it to a number with `int(...)` (whole numbers) or `float(...)` (decimals).\n\nPython's arithmetic operators are `+ - * /`, plus `//` (integer division), `%` (remainder) and `**` (power)." },
-            { "kind": "example", "language": "python", "code": "n = int(input())\nprint(n * 2)\nprint(n ** 2)", "explanation": "If the input line is 5, this prints 10 then 25. `n * 2` doubles it; `n ** 2` squares it." },
-            { "kind": "prose", "markdown": "**Common pitfall:** `\"5\" + \"5\"` is `\"55\"` (string join), while `5 + 5` is `10`. Convert input before doing arithmetic." }
+            {
+              "kind": "prose",
+              "markdown": "`input()` reads one line the user types and hands it back **as a string**. To do maths you must convert it with `int(...)` for whole numbers or `float(...)` for decimals.\n\nPython's arithmetic operators:\n\n| Operator | Meaning | Example | Result |\n| --- | --- | --- | --- |\n| `+ - *` | add, subtract, multiply | `3 * 4` | `12` |\n| `/` | true division (always float) | `7 / 2` | `3.5` |\n| `//` | floor division | `7 // 2` | `3` |\n| `%` | remainder (modulo) | `7 % 2` | `1` |\n| `**` | power | `2 ** 10` | `1024` |"
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "n = int(input())\nprint(n * 2)\nprint(n ** 2)",
+              "explanation": "If the typed line is `5`, this prints `10` then `25`. `n * 2` doubles it; `n ** 2` squares it."
+            },
+            {
+              "kind": "prose",
+              "markdown": "**Common pitfall:** `\"5\" + \"5\"` is `\"55\"` (strings join end-to-end) but `5 + 5` is `10`. Always convert input *before* doing arithmetic."
+            }
           ],
           "exercises": [
             {
@@ -49,9 +107,25 @@
               "language": "python",
               "starter": "n = int(input())\n# print the square of n\n",
               "samples": [
-                { "id": "s1", "label": "5 -> 25", "input": "5\n", "expectedOutput": "25" },
-                { "id": "s2", "label": "12 -> 144", "input": "12\n", "expectedOutput": "144" },
-                { "id": "s3", "label": "negative", "input": "-7\n", "expectedOutput": "49", "hidden": true }
+                {
+                  "id": "s1",
+                  "label": "5 → 25",
+                  "input": "5\n",
+                  "expectedOutput": "25"
+                },
+                {
+                  "id": "s2",
+                  "label": "12 → 144",
+                  "input": "12\n",
+                  "expectedOutput": "144"
+                },
+                {
+                  "id": "s3",
+                  "label": "negative",
+                  "input": "-7\n",
+                  "expectedOutput": "49",
+                  "hidden": true
+                }
               ]
             },
             {
@@ -61,11 +135,71 @@
               "language": "python",
               "starter": "a = int(input())\nb = int(input())\n# print a + b\n",
               "samples": [
-                { "id": "s1", "label": "3,4 -> 7", "input": "3\n4\n", "expectedOutput": "7" },
-                { "id": "s2", "label": "10,-2 -> 8", "input": "10\n-2\n", "expectedOutput": "8" }
+                {
+                  "id": "s1",
+                  "label": "3,4 → 7",
+                  "input": "3\n4\n",
+                  "expectedOutput": "7"
+                },
+                {
+                  "id": "s2",
+                  "label": "10,-2 → 8",
+                  "input": "10\n-2\n",
+                  "expectedOutput": "8"
+                }
+              ]
+            },
+            {
+              "id": "py-average",
+              "title": "Average of three",
+              "prompt": "Read three integers (one per line) and print their average as a decimal. For 1, 2, 4 print `2.3333333333333335`.",
+              "language": "python",
+              "starter": "a = int(input())\nb = int(input())\nc = int(input())\n# print the average using / \n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "1,2,4",
+                  "input": "1\n2\n4\n",
+                  "expectedOutput": "2.3333333333333335"
+                },
+                {
+                  "id": "s2",
+                  "label": "3,3,3",
+                  "input": "3\n3\n3\n",
+                  "expectedOutput": "3.0"
+                }
               ]
             }
-          ]
+          ],
+          "assessment": {
+            "id": "py-arith-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "What is `7 // 2`?",
+                "choices": [
+                  "3.5",
+                  "3",
+                  "4",
+                  "1"
+                ],
+                "answer": 1,
+                "explanation": "`//` discards the fractional part, giving 3."
+              },
+              {
+                "id": "q2",
+                "prompt": "What type does `input()` return?",
+                "choices": [
+                  "int",
+                  "float",
+                  "str",
+                  "depends on what is typed"
+                ],
+                "answer": 2,
+                "explanation": "`input()` always returns a string; you convert it yourself."
+              }
+            ]
+          }
         }
       ]
     },
@@ -75,55 +209,634 @@
       "concepts": [
         {
           "id": "conditionals",
-          "title": "Conditions with if / elif / else",
-          "prerequisites": ["input-and-arithmetic"],
+          "title": "Conditions and Branching",
+          "prerequisites": [
+            "input-and-arithmetic"
+          ],
           "blocks": [
-            { "kind": "prose", "markdown": "Programs choose between paths using **comparisons** (`== != < <= > >=`) which evaluate to `True` or `False`.\n\nAn `if` statement runs its indented block only when its condition is true. `elif` adds more cases; `else` handles everything left over. **Indentation is significant in Python** — the indented lines belong to the branch." },
-            { "kind": "example", "language": "python", "code": "n = int(input())\nif n > 0:\n    print(\"positive\")\nelif n < 0:\n    print(\"negative\")\nelse:\n    print(\"zero\")", "explanation": "Exactly one branch runs. Input 0 prints `zero`; input -4 prints `negative`." }
+            {
+              "kind": "prose",
+              "markdown": "Programs make choices with `if`/`elif`/`else`. A **condition** is an expression that is either `True` or `False`. Comparisons produce booleans: `==` (equal), `!=` (not equal), `<`, `<=`, `>`, `>=`.\n\nIndentation (4 spaces) is how Python groups the body of a branch — it is part of the syntax, not decoration."
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "x = int(input())\nif x > 0:\n    print(\"positive\")\nelif x < 0:\n    print(\"negative\")\nelse:\n    print(\"zero\")",
+              "explanation": "Exactly one branch runs. Python checks `if` first, then each `elif` in order, and falls back to `else` if none matched."
+            },
+            {
+              "kind": "prose",
+              "markdown": "Combine conditions with `and`, `or`, `not`:\n\n```\n  age >= 13  and  age <= 19     →  a teenager\n  day == \"Sat\" or day == \"Sun\"  →  the weekend\n```"
+            }
           ],
           "exercises": [
             {
               "id": "py-even-odd",
               "title": "Even or odd",
-              "prompt": "Read an integer. Print `even` if it is divisible by 2, otherwise print `odd`. (Hint: `n % 2 == 0`.)",
+              "prompt": "Read an integer. Print `even` if it is divisible by 2, otherwise print `odd`.",
               "language": "python",
               "starter": "n = int(input())\n# print 'even' or 'odd'\n",
               "samples": [
-                { "id": "s1", "label": "4 -> even", "input": "4\n", "expectedOutput": "even" },
-                { "id": "s2", "label": "7 -> odd", "input": "7\n", "expectedOutput": "odd" },
-                { "id": "s3", "label": "0 -> even", "input": "0\n", "expectedOutput": "even", "hidden": true }
+                {
+                  "id": "s1",
+                  "label": "4 → even",
+                  "input": "4\n",
+                  "expectedOutput": "even"
+                },
+                {
+                  "id": "s2",
+                  "label": "7 → odd",
+                  "input": "7\n",
+                  "expectedOutput": "odd"
+                },
+                {
+                  "id": "s3",
+                  "label": "0 → even",
+                  "input": "0\n",
+                  "expectedOutput": "even",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "py-grade",
+              "title": "Letter grade",
+              "prompt": "Read an integer score 0–100 and print the letter grade: `A` for 90+, `B` for 80–89, `C` for 70–79, otherwise `F`.",
+              "language": "python",
+              "starter": "score = int(input())\n# print the letter grade\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "95 → A",
+                  "input": "95\n",
+                  "expectedOutput": "A"
+                },
+                {
+                  "id": "s2",
+                  "label": "83 → B",
+                  "input": "83\n",
+                  "expectedOutput": "B"
+                },
+                {
+                  "id": "s3",
+                  "label": "70 → C",
+                  "input": "70\n",
+                  "expectedOutput": "C"
+                },
+                {
+                  "id": "s4",
+                  "label": "55 → F",
+                  "input": "55\n",
+                  "expectedOutput": "F",
+                  "hidden": true
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "py-cond-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "How many branches of an if/elif/else chain run for one input?",
+                "choices": [
+                  "All that are True",
+                  "Exactly one",
+                  "At most one",
+                  "None"
+                ],
+                "answer": 2,
+                "explanation": "At most one — zero run if there is no else and nothing matched."
+              },
+              {
+                "id": "q2",
+                "prompt": "What is `3 == 3 and 2 > 5`?",
+                "choices": [
+                  "True",
+                  "False",
+                  "Error",
+                  "3"
+                ],
+                "answer": 1,
+                "explanation": "The second half is False, so the whole `and` is False."
+              }
+            ]
+          }
+        },
+        {
+          "id": "loops",
+          "title": "Loops",
+          "prerequisites": [
+            "conditionals"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "A **loop** repeats work. `for i in range(n):` runs its body for `i = 0, 1, …, n-1`. `while condition:` repeats as long as the condition stays `True`.\n\n```\n  range(5)  →  0  1  2  3  4        (stops *before* 5)\n  range(2, 6) → 2  3  4  5\n  range(0, 10, 2) → 0 2 4 6 8       (step of 2)\n```"
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "total = 0\nfor i in range(1, 6):\n    total = total + i\nprint(total)",
+              "explanation": "This accumulates 1+2+3+4+5 = 15. The variable `total` carries the running sum across iterations."
+            },
+            {
+              "kind": "prose",
+              "markdown": "`break` leaves a loop early; `continue` skips to the next iteration. Use a `while` loop when you do not know the count in advance (e.g. reading until a sentinel value)."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "py-sum-to-n",
+              "title": "Sum 1..n",
+              "prompt": "Read an integer n (n ≥ 1) and print the sum of all integers from 1 to n inclusive, using a loop.",
+              "language": "python",
+              "starter": "n = int(input())\n# print 1 + 2 + ... + n\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "5 → 15",
+                  "input": "5\n",
+                  "expectedOutput": "15"
+                },
+                {
+                  "id": "s2",
+                  "label": "1 → 1",
+                  "input": "1\n",
+                  "expectedOutput": "1"
+                },
+                {
+                  "id": "s3",
+                  "label": "100 → 5050",
+                  "input": "100\n",
+                  "expectedOutput": "5050",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "py-factorial",
+              "title": "Factorial",
+              "prompt": "Read an integer n (0 ≤ n ≤ 12) and print n! (the product 1×2×…×n). Note 0! = 1.",
+              "language": "python",
+              "starter": "n = int(input())\n# print n!\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "5 → 120",
+                  "input": "5\n",
+                  "expectedOutput": "120"
+                },
+                {
+                  "id": "s2",
+                  "label": "0 → 1",
+                  "input": "0\n",
+                  "expectedOutput": "1"
+                },
+                {
+                  "id": "s3",
+                  "label": "7 → 5040",
+                  "input": "7\n",
+                  "expectedOutput": "5040",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "py-count-down",
+              "title": "Countdown",
+              "prompt": "Read an integer n and print each number from n down to 1, one per line.",
+              "language": "python",
+              "starter": "n = int(input())\n# print n, n-1, ..., 1\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "3",
+                  "input": "3\n",
+                  "expectedOutput": "3\n2\n1"
+                },
+                {
+                  "id": "s2",
+                  "label": "1",
+                  "input": "1\n",
+                  "expectedOutput": "1"
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "py-loop-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "How many times does `for i in range(3):` run its body?",
+                "choices": [
+                  "2",
+                  "3",
+                  "4",
+                  "forever"
+                ],
+                "answer": 1,
+                "explanation": "range(3) yields 0,1,2 — three iterations."
+              },
+              {
+                "id": "q2",
+                "prompt": "What does `break` do?",
+                "choices": [
+                  "Skip one iteration",
+                  "Exit the loop immediately",
+                  "Restart the loop",
+                  "Pause execution"
+                ],
+                "answer": 1,
+                "explanation": "`break` exits the enclosing loop at once; `continue` skips one iteration."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "collections",
+      "title": "Strings, Lists and Dictionaries",
+      "concepts": [
+        {
+          "id": "strings",
+          "title": "Working with Strings",
+          "prerequisites": [
+            "loops"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "A **string** is a sequence of characters. Index with `s[0]` (first), `s[-1]` (last). Slice with `s[start:stop]` (stop excluded). Useful methods: `.upper()`, `.lower()`, `.strip()`, `.split()`, `len(s)`.\n\n```\n  s = \"Python\"\n       0 1 2 3 4 5     positive indices\n      -6-5-4-3-2-1     negative indices\n  s[0]='P'  s[-1]='n'  s[0:3]='Pyt'  len(s)=6\n```"
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "s = input().strip()\nprint(len(s))\nprint(s.upper())",
+              "explanation": "Reads a line, removes surrounding whitespace, prints its length then an uppercased copy. Strings are immutable — methods return new strings."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "py-reverse",
+              "title": "Reverse a string",
+              "prompt": "Read a line of text and print it reversed. (Hint: slicing `[::-1]` reverses a sequence.)",
+              "language": "python",
+              "starter": "s = input()\n# print s reversed\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "abc",
+                  "input": "abc\n",
+                  "expectedOutput": "cba"
+                },
+                {
+                  "id": "s2",
+                  "label": "Ion",
+                  "input": "Ion\n",
+                  "expectedOutput": "noI"
+                }
+              ]
+            },
+            {
+              "id": "py-count-vowels",
+              "title": "Count vowels",
+              "prompt": "Read a line and print how many vowels (a, e, i, o, u, case-insensitive) it contains.",
+              "language": "python",
+              "starter": "s = input().lower()\n# count vowels\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "hello",
+                  "input": "hello\n",
+                  "expectedOutput": "2"
+                },
+                {
+                  "id": "s2",
+                  "label": "AEIOU",
+                  "input": "AEIOU\n",
+                  "expectedOutput": "5"
+                },
+                {
+                  "id": "s3",
+                  "label": "xyz",
+                  "input": "xyz\n",
+                  "expectedOutput": "0",
+                  "hidden": true
+                }
               ]
             }
           ]
         },
         {
-          "id": "loops",
-          "title": "Repeating with for and range",
-          "prerequisites": ["conditionals"],
+          "id": "lists",
+          "title": "Lists",
+          "prerequisites": [
+            "strings"
+          ],
           "blocks": [
-            { "kind": "prose", "markdown": "A `for` loop repeats a block once per item in a sequence. `range(a, b)` produces the integers from `a` up to **but not including** `b`.\n\n```python\nfor i in range(1, 4):\n    print(i)   # prints 1, 2, 3\n```\n\nAccumulate a result in a variable declared before the loop." },
-            { "kind": "example", "language": "python", "code": "total = 0\nfor i in range(1, 6):\n    total = total + i\nprint(total)", "explanation": "This adds 1+2+3+4+5 and prints 15. `total` starts at 0 and grows each iteration." }
+            {
+              "kind": "prose",
+              "markdown": "A **list** holds an ordered, changeable collection: `nums = [3, 1, 4]`. Access by index, append with `.append(x)`, get the length with `len(nums)`, and loop with `for x in nums:`. Build a list from input with a comprehension:\n\n```python\nnums = [int(x) for x in input().split()]\n```\n\n`input().split()` cuts a line into a list of words on whitespace."
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "nums = [int(x) for x in input().split()]\nprint(sum(nums))\nprint(max(nums))",
+              "explanation": "Reads a line like `4 8 15 16`, converts each token to an int, then prints their sum and the largest."
+            }
           ],
           "exercises": [
             {
-              "id": "py-sum-to-n",
-              "title": "Sum from 1 to n",
-              "prompt": "Read an integer n (n >= 1) and print the sum of all integers from 1 to n inclusive.",
+              "id": "py-list-max",
+              "title": "Largest in a list",
+              "prompt": "Read a line of space-separated integers and print the largest. (Do not use `max` — use a loop so you understand it.)",
               "language": "python",
-              "starter": "n = int(input())\n# print 1 + 2 + ... + n\n",
+              "starter": "nums = [int(x) for x in input().split()]\n# find and print the largest without max()\n",
               "samples": [
-                { "id": "s1", "label": "5 -> 15", "input": "5\n", "expectedOutput": "15" },
-                { "id": "s2", "label": "1 -> 1", "input": "1\n", "expectedOutput": "1" },
-                { "id": "s3", "label": "100 -> 5050", "input": "100\n", "expectedOutput": "5050", "hidden": true }
+                {
+                  "id": "s1",
+                  "label": "4 8 15 16",
+                  "input": "4 8 15 16\n",
+                  "expectedOutput": "16"
+                },
+                {
+                  "id": "s2",
+                  "label": "negatives",
+                  "input": "-5 -2 -9\n",
+                  "expectedOutput": "-2"
+                },
+                {
+                  "id": "s3",
+                  "label": "single",
+                  "input": "42\n",
+                  "expectedOutput": "42",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "py-list-sum-even",
+              "title": "Sum of even numbers",
+              "prompt": "Read a line of space-separated integers and print the sum of only the even ones.",
+              "language": "python",
+              "starter": "nums = [int(x) for x in input().split()]\n# sum the even numbers\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "1..6",
+                  "input": "1 2 3 4 5 6\n",
+                  "expectedOutput": "12"
+                },
+                {
+                  "id": "s2",
+                  "label": "all odd",
+                  "input": "1 3 5\n",
+                  "expectedOutput": "0"
+                }
               ]
             }
           ],
           "assessment": {
-            "id": "py-basics-check",
+            "id": "py-list-check",
             "questions": [
-              { "id": "q1", "prompt": "What does range(2, 5) produce?", "choices": ["2, 3, 4", "2, 3, 4, 5", "0, 1, 2, 3, 4", "3, 4, 5"], "answer": 0, "explanation": "range(a, b) includes a and stops before b, so range(2, 5) is 2, 3, 4." },
-              { "id": "q2", "prompt": "What is the value of \"5\" + \"5\" in Python?", "choices": ["10", "\"55\"", "An error", "\"10\""], "answer": 1, "explanation": "Both are strings, so + joins them into \"55\". Use int() to add them numerically." },
-              { "id": "q3", "prompt": "Which operator gives the remainder of a division?", "choices": ["//", "/", "%", "**"], "answer": 2, "explanation": "% is the modulo (remainder) operator; // is integer division and ** is power." }
+              {
+                "id": "q1",
+                "prompt": "What is `[10, 20, 30][-1]`?",
+                "choices": [
+                  "10",
+                  "20",
+                  "30",
+                  "Error"
+                ],
+                "answer": 2,
+                "explanation": "Index -1 is the last element, 30."
+              },
+              {
+                "id": "q2",
+                "prompt": "What does `\"a b c\".split()` return?",
+                "choices": [
+                  "'abc'",
+                  "['a', 'b', 'c']",
+                  "['a b c']",
+                  "3"
+                ],
+                "answer": 1,
+                "explanation": "split() with no argument cuts on whitespace into a list of tokens."
+              }
+            ]
+          }
+        },
+        {
+          "id": "dictionaries",
+          "title": "Dictionaries",
+          "prerequisites": [
+            "lists"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "A **dictionary** maps keys to values: `ages = {\"ana\": 30, \"bo\": 25}`. Look up with `ages[\"ana\"]`, add/update with `ages[\"cy\"] = 40`, test membership with `\"ana\" in ages`, and loop with `for key, value in d.items():`.\n\nA common use is **counting**: tally how often each item appears."
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "counts = {}\nfor word in input().split():\n    counts[word] = counts.get(word, 0) + 1\nprint(counts)",
+              "explanation": "`.get(word, 0)` returns the current count or 0 if unseen, so the first occurrence starts at 1. Dictionaries are the go-to tool for frequency tables."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "py-word-count",
+              "title": "Count word occurrences",
+              "prompt": "Read a line of space-separated words. Print the number of *distinct* words.",
+              "language": "python",
+              "starter": "words = input().split()\n# print how many distinct words\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "repeats",
+                  "input": "a b a c b\n",
+                  "expectedOutput": "3"
+                },
+                {
+                  "id": "s2",
+                  "label": "all distinct",
+                  "input": "x y z\n",
+                  "expectedOutput": "3"
+                },
+                {
+                  "id": "s3",
+                  "label": "all same",
+                  "input": "q q q q\n",
+                  "expectedOutput": "1",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "py-most-common",
+              "title": "Most frequent number",
+              "prompt": "Read a line of space-separated integers. Print the integer that appears most often. If there is a tie, print the smallest such integer.",
+              "language": "python",
+              "starter": "nums = [int(x) for x in input().split()]\n# print the most frequent (smallest on a tie)\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "clear winner",
+                  "input": "1 2 2 3 2\n",
+                  "expectedOutput": "2"
+                },
+                {
+                  "id": "s2",
+                  "label": "tie → smallest",
+                  "input": "5 5 3 3\n",
+                  "expectedOutput": "3"
+                },
+                {
+                  "id": "s3",
+                  "label": "single",
+                  "input": "9\n",
+                  "expectedOutput": "9",
+                  "hidden": true
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "py-dict-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "What does `d.get(\"x\", 0)` do when \"x\" is not a key?",
+                "choices": [
+                  "Raises KeyError",
+                  "Returns 0",
+                  "Returns None",
+                  "Adds \"x\" with value 0"
+                ],
+                "answer": 1,
+                "explanation": "get returns the default (0) and does not modify the dict."
+              },
+              {
+                "id": "q2",
+                "prompt": "Can a list be a dictionary key?",
+                "choices": [
+                  "Yes",
+                  "No — keys must be immutable",
+                  "Only if it is empty",
+                  "Only strings can be keys"
+                ],
+                "answer": 1,
+                "explanation": "Keys must be hashable/immutable; lists are mutable, so they cannot be keys."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "functions",
+      "title": "Functions",
+      "concepts": [
+        {
+          "id": "defining-functions",
+          "title": "Defining and Calling Functions",
+          "prerequisites": [
+            "dictionaries"
+          ],
+          "blocks": [
+            {
+              "kind": "prose",
+              "markdown": "A **function** packages reusable logic behind a name. Define it with `def name(params):`, hand back a result with `return`. A function with no `return` yields `None`.\n\n```\n  def square(x):          call site\n      return x * x    ◀──  square(5)  ──▶  25\n```\n\nParameters are local to the function. Good functions do one clear thing and are easy to test."
+            },
+            {
+              "kind": "example",
+              "language": "python",
+              "code": "def is_prime(n):\n    if n < 2:\n        return False\n    for d in range(2, int(n ** 0.5) + 1):\n        if n % d == 0:\n            return False\n    return True\n\nprint(is_prime(int(input())))",
+              "explanation": "Returns `True`/`False`. We only test divisors up to √n because a larger factor would pair with a smaller one we already checked."
+            }
+          ],
+          "exercises": [
+            {
+              "id": "py-fn-max3",
+              "title": "Max of three (function)",
+              "prompt": "Define a function `biggest(a, b, c)` that returns the largest of three integers, then read three integers and print `biggest(a, b, c)`.",
+              "language": "python",
+              "starter": "def biggest(a, b, c):\n    # return the largest\n    pass\n\na = int(input()); b = int(input()); c = int(input())\nprint(biggest(a, b, c))\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "3,9,5",
+                  "input": "3\n9\n5\n",
+                  "expectedOutput": "9"
+                },
+                {
+                  "id": "s2",
+                  "label": "negatives",
+                  "input": "-1\n-7\n-3\n",
+                  "expectedOutput": "-1"
+                }
+              ]
+            },
+            {
+              "id": "py-fn-prime",
+              "title": "Count primes up to n",
+              "prompt": "Read an integer n and print how many prime numbers are in the range 2..n inclusive. Write and use a helper function.",
+              "language": "python",
+              "starter": "def is_prime(n):\n    # return True if n is prime\n    pass\n\nn = int(input())\n# print how many primes are in 2..n\n",
+              "samples": [
+                {
+                  "id": "s1",
+                  "label": "up to 10",
+                  "input": "10\n",
+                  "expectedOutput": "4"
+                },
+                {
+                  "id": "s2",
+                  "label": "up to 2",
+                  "input": "2\n",
+                  "expectedOutput": "1"
+                },
+                {
+                  "id": "s3",
+                  "label": "up to 30",
+                  "input": "30\n",
+                  "expectedOutput": "10",
+                  "hidden": true
+                }
+              ]
+            }
+          ],
+          "assessment": {
+            "id": "py-fn-check",
+            "questions": [
+              {
+                "id": "q1",
+                "prompt": "What does a function return if it has no `return` statement?",
+                "choices": [
+                  "0",
+                  "None",
+                  "An empty string",
+                  "It is an error"
+                ],
+                "answer": 1,
+                "explanation": "Falling off the end returns None."
+              },
+              {
+                "id": "q2",
+                "prompt": "Why check divisors only up to √n for primality?",
+                "choices": [
+                  "It is a rule of thumb",
+                  "A factor above √n pairs with one below it",
+                  "To avoid floats",
+                  "It is not necessary"
+                ],
+                "answer": 1,
+                "explanation": "If n = a·b, one of a,b is ≤ √n, so finding none below √n proves primality."
+              }
             ]
           }
         }
