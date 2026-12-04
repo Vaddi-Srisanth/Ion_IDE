@@ -1,7 +1,7 @@
 import { normalize } from 'node:path'
 import type { RunResult } from '../../shared/contracts'
 import type { ProjectTest } from '../../shared/projects'
-import { compilerProblems } from '../learning/diagnostics'
+import { compilerProblems } from '../run-console/compiler-diagnostics'
 import { rejectedRun, type CRunner } from '../runner'
 import { judgeTest, unavailableTest } from './evidence'
 import type { SavedEvidence, SavedProject } from './repository'

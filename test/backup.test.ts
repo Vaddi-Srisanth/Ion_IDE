@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import { zipFixture } from './fixtures/backup-zip'
-import { LearningPackStore } from '../src/main/learning/catalog-store'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -16,10 +15,7 @@ import { profileFiles } from '../src/main/backup/profile'
 import { backupCategories } from '../src/shared/backup'
 import { PreferenceStore } from '../src/main/preferences'
 import { RecoveryStore } from '../src/main/recovery'
-import { LearningService } from '../src/main/learning'
 import { ThemeStore } from '../src/main/themes'
-import { PracticeStore } from '../src/main/practice/store'
-import { runPracticeBatch } from '../src/main/practice/execute-samples'
 import { ProjectRepository } from '../src/main/projects/repository'
 import { unavailableTest } from '../src/main/projects/evidence'
 import { EditorSessionStore } from '../src/main/editor-session'
@@ -37,28 +33,16 @@ async function fixture(t: TestContext) {
   const recovery = new RecoveryStore(join(source, 'recovery')), id = randomUUID()
   await recovery.write({ id, name: 'notes.txt', text: 'unsaved original', originalPath: join(workspace, 'notes.txt') })
   await writeFile(join(source, 'editor-session.json'), JSON.stringify({ version: 1, rootPath: workspace, activeIndex: 0, tabs: [{ path: null, name: 'notes.txt', draftId: id }, { path: join(workspace, 'main.c'), name: 'main.c' }] }))
-  await new LearningService(join(source, 'learning.json')).recordTopic('arrays', 'selected')
   const themes = new ThemeStore(source, resolve('src/main/themes/palettes'))
   const theme = await themes.create(JSON.parse(await readFile(resolve('src/main/themes/palettes/dark.json'), 'utf8')))
-  const packFile = join(root, 'community-pack.json')
-  await writeFile(packFile, JSON.stringify({ schema: 1, id: 'my-notes', name: 'My offline notes', summary: 'My study material.', version: 1,
-    lessons: [{ id: 'branches', title: 'Branches', section: 'Syntax', explanation: 'A branch selects code.', example: 'if (ready) start();', api: [{ name: 'if', description: 'Choose a branch.' }], practice: 'Write another condition.' }] }))
-  const catalog = join(root, 'catalog'); await mkdir(catalog); await writeFile(join(catalog, 'index.json'), '[]')
-  await new LearningPackStore(source, catalog, '0.9.8').importFile(packFile)
   const project = new ProjectRepository(join(source, 'projects-v1')), plan = planningCases[0].reviewed
   const created = await project.save(workspace, plan, null), approved = await project.approve(workspace, plan.tests[0], created.revision)
   await project.evidence(workspace, unavailableTest(plan.tests[0], 'Historical runner unavailable.'), approved.revision)
-  const practice = new PracticeStore(join(source, 'practice'))
-  const problem = await practice.save({ title: 'Offline practice', statement: 'Print 2.', sourceUrl: '', difficulty: 'Easy', topic: 'Basics', completion: 'In progress', notes: 'My notes', samples: [{ id: randomUUID(), label: 'Sample', input: '', expectedOutput: '2' }] })
-  const attempt = await practice.createAttempt(problem.id, 'Edited attempt'), path = await practice.openAttempt(problem.id, attempt.attempt.id)
-  await writeFile(path, 'int main(void) { return 2; }\n')
-  await practice.runSamples(problem.id, attempt.attempt.id, async () => [{ status: 'success', compiler: '/test/fixture', compileOutput: '', programOutput: '2', programStdout: '2', programStderr: '', exitCode: 0, durationMs: 1, message: 'Synthetic persisted report fixture, not runtime evidence.' }])
   for (const name of ['planning-provider-v1.json', 'run-trust-v1.json', 'Login Data']) await writeFile(join(source, name), 'DO-NOT-EXPORT')
-  await writeFile(join(source, 'practice', problem.id, 'not-referenced.secret'), 'DO-NOT-EXPORT')
   await writeFile(join(workspace, 'main.c'), 'int main(void) { return 0; }\n')
   await writeFile(join(workspace, '.env'), 'SECRET=hidden'); await mkdir(join(workspace, 'node_modules')); await writeFile(join(workspace, 'node_modules', 'unused.js'), 'excluded')
   const options = { profile: source, appVersion: '0.9.8' }
-  return { root, source, target, workspace, relocated, prefs, id, theme, problem, attempt, options }
+  return { root, source, target, workspace, relocated, prefs, id, theme, options }
 }
 async function archive(t: TestContext) {
   const f = await fixture(t), service = new BackupService(f.options), folder = await service.addFolder(f.workspace)
@@ -130,13 +114,6 @@ if (process.env.ION_RESTORE_CRASH_CHILD) {
     assert.equal((await new PreferenceStore(join(f.target, 'preferences.json')).get()).settings.fontSize, 19)
     assert.deepEqual((await new PreferenceStore(join(f.target, 'preferences.json')).get()).settings.smartLanguages, [])
     assert.equal((await new ThemeStore(f.target, resolve('src/main/themes/palettes')).load(f.theme.id)).id, f.theme.id)
-    assert.deepEqual(await new LearningService(join(f.target, 'learning.json')).getHistory(), await new LearningService(join(f.source, 'learning.json')).getHistory())
-    const practice = new PracticeStore(join(f.target, 'practice')), restoredProblem = await practice.get(f.problem.id)
-    assert.equal(restoredProblem.notes, 'My notes')
-    assert.equal(restoredProblem.attempts[0].lastRun?.current, false)
-    assert.equal(restoredProblem.attempts[0].lastRun?.results[0].status, 'passed')
-    assert.equal((await new LearningPackStore(f.target, '', '0.9.8').getLesson('my-notes', 'branches')).title, 'Branches')
-    assert.match(await readFile(await practice.openAttempt(f.problem.id, f.attempt.attempt.id), 'utf8'), /return 2/)
     const drafts = await local.list(); assert.equal(drafts.length, 2); assert.equal(await local.read(f.id), 'keep current')
     const imported = drafts.find(d => d.id !== f.id)!; assert.equal(imported.originalPath, undefined); assert.equal(await local.read(imported.id), 'unsaved original')
     const session = JSON.parse(await readFile(join(f.target, 'editor-session.json'), 'utf8'))
@@ -150,94 +127,6 @@ if (process.env.ION_RESTORE_CRASH_CHILD) {
     await readArchive(ready.rollback, verification)
     assert.equal(await finishPendingRestore(f.target), 'none')
     await service.cancel()
-  })
-  test('Practice submission archives contain only aggregate evidence and restore each past verdict as historical', async t => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), 'ion-submission-backup-')))
-    t.after(() => rm(root, { recursive: true, force: true }))
-    const source = join(root, 'source'), target = join(root, 'target'), extracted = join(root, 'extracted')
-    for (const directory of [source, target, extracted]) await mkdir(directory)
-    const practice = new PracticeStore(join(source, 'practice'))
-    const { problem, attempt } = await practice.start('minutes-to-clock', 'javascript')
-    const sourcePath = await practice.openAttempt(problem.id, attempt.id)
-    const publicProblem = await readFile(join(source, 'practice', problem.id, 'problem.json'))
-    const submit = async (store: PracticeStore) => {
-      const signal = new AbortController().signal
-      return store.submit(problem.id, attempt.id, async (path, inputs, _revision, hash) => {
-        const text = await readFile(path, 'utf8')
-        assert.equal(hash, sha256(text))
-        return runPracticeBatch(path, text, inputs, async () => sha256(await readFile(path)) === hash, signal)
-      }, signal)
-    }
-
-    const wrong = 'process.stdout.write("private-verdict-stdout"); process.stderr.write("private-verdict-stderr");'
-    const correct = [
-      "let input = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', part => { input += part })",
-      "process.stdin.on('end', () => { const n = Number(input); console.log(Math.floor(n / 60), n % 60) })",
-    ].join('\n')
-    await writeFile(sourcePath, wrong)
-    const failed = await submit(practice)
-    assert.equal(failed.attempts[0].submissions?.[0].verdict, 'wrong-answer')
-    await writeFile(sourcePath, correct)
-    const solved = await submit(practice)
-    const results = solved.attempts[0].submissions!
-    assert.deepEqual(results.map(({ verdict, current }) => [verdict, current]), [['wrong-answer', false], ['accepted', true]])
-    const rows = results.map(({ judgedAt, verdict, passed, total, runtimeMs }, i) => ({
-      judgedAt, verdict, passed, total, runtimeMs, suiteVersion: 1, sourceSha256: sha256(i === 0 ? wrong : correct),
-    }))
-
-    const prefix = 'profile/practice/' + problem.id + '/', base = 'attempt-' + attempt.id
-    const ledger = prefix + base + '.submissions.json', problemEntry = prefix + 'problem.json', codeEntry = prefix + base + '.js'
-    const producer = new BackupService({ profile: source, appVersion: '0.9.9' })
-    const reviewed = await producer.review({ categories: ['practice'], folders: [] })
-    const archive = join(root, 'practice.ionbackup')
-    await producer.create(reviewed.token, archive)
-    const manifest = await readArchive(archive, extracted)
-    // Check every decompressed entry against the public problem, the saved source or the exact aggregate ledger.
-    assert.deepEqual(manifest.entries.map(e => e.path).sort(), [ledger, problemEntry, codeEntry].sort())
-    assert.deepEqual(await readFile(join(extracted, problemEntry)), publicProblem)
-    assert.equal(await readFile(join(extracted, codeEntry), 'utf8'), correct)
-    assert.deepEqual(JSON.parse(await readFile(join(extracted, ledger), 'utf8')), { version: 1, submissions: rows })
-    for (const entry of manifest.entries) {
-      assert.doesNotMatch(await readFile(join(extracted, entry.path), 'utf8'), /private-verdict-(stdout|stderr)/)
-    }
-
-    const consumer = new BackupService({ profile: target, appVersion: '0.9.9' })
-    const review = await consumer.openRestore(archive)
-    const plan = await consumer.prepareRestore(review.token, { replace: ['practice'], mappings: [], copyFolders: [] })
-    await consumer.finalize(plan.token)
-    assert.equal(await finishPendingRestore(target), 'applied')
-    const restored = new PracticeStore(join(target, 'practice'))
-    const history = (await restored.get(problem.id)).attempts[0].submissions!
-    assert.deepEqual(history, results.map(result => ({ ...result, current: false })))
-    assert.equal(await readFile(await restored.openAttempt(problem.id, attempt.id), 'utf8'), correct)
-    const fresh = await submit(restored)
-    const refreshed = fresh.attempts[0].submissions!
-    assert.deepEqual(refreshed.slice(0, -1), history)
-    assert.equal(refreshed.at(-1)?.verdict, 'accepted')
-    assert.equal(refreshed.at(-1)?.current, true)
-    const localLedger = join(target, 'practice', problem.id, base + '.submissions.json')
-    const retained = await readFile(localLedger, 'utf8')
-    const published = JSON.parse(retained).submissions
-    assert.deepEqual(published.slice(0, -1), rows.map(row => ({ ...row, restored: true })))
-    assert.equal(published.at(-1).restored, undefined)
-    assert.equal(published.at(-1).sourceSha256, rows[1].sourceSha256)
-
-    // A valid checksum must not authorize new fields carrying private judge material, or an oversized history.
-    const altered = [
-      { version: 1, submissions: [{ ...rows[0], expectedOutput: 'private test answer' }] },
-      { version: 1, submissions: rows, stdout: 'private-verdict-stdout' },
-      { version: 1, submissions: Array.from({ length: 11 }, () => rows[0]) },
-    ]
-    for (const [i, invalid] of altered.entries()) {
-      const data = Buffer.from(JSON.stringify(invalid)), path = join(root, 'bad-submissions-' + i + '.ionbackup')
-      const adjusted = { ...manifest, entries: manifest.entries.map(entry => entry.path === ledger
-        ? { ...entry, bytes: data.length, sha256: sha256(data) } : entry) }
-      await writeFile(join(extracted, ledger), data)
-      await writeArchive(extracted, adjusted, path)
-      await assert.rejects(consumer.openRestore(path), /submission|history|field/i)
-      assert.equal(await readFile(localLedger, 'utf8'), retained)
-    }
-    await consumer.cancel()
   })
   test('legacy folder exports are validated and label their missing original checksums', async t => {
     const f = await fixture(t), legacy = await exportLocalProfile(f.source, f.root, f.prefs)
@@ -295,9 +184,9 @@ if (process.env.ION_RESTORE_CRASH_CHILD) {
   })
   test('linked profile payloads fail and no external file is copied', { skip: process.platform === 'win32' ? 'Creating a symlink requires a Windows privilege not assumed by this fixture.' : false }, async t => {
     const f = await fixture(t), outside = join(f.root, 'private.txt'); await writeFile(outside, 'private')
-    await rm(join(f.source, 'learning.json')); await symlink(outside, join(f.source, 'learning.json'))
+    await rm(join(f.source, 'editor-session.json')); await symlink(outside, join(f.source, 'editor-session.json'))
     const service = new BackupService(f.options)
-    await assert.rejects(service.review({ categories: ['learning'], folders: [] }), /regular|link/)
+    await assert.rejects(service.review({ categories: ['session'], folders: [] }), /regular|link/)
     assert.equal(await readFile(outside, 'utf8'), 'private')
     assert.ok(!(await readdir(f.source)).some(n => n.startsWith('.ion-backup-stage-')))
   })
@@ -349,11 +238,11 @@ if (process.env.ION_RESTORE_CRASH_CHILD) {
   })
   test('selected empty categories do not modify unselected current categories', async t => {
     const f = await archive(t), service = new BackupService({ profile: f.target, appVersion: '0.9.8' })
-    await new LearningService(join(f.target, 'learning.json')).recordTopic('loops', 'selected')
-    const before = await treeHash(f.target, 'learning.json'), review = await service.openRestore(f.file)
+    await new ThemeStore(f.target, resolve('src/main/themes/palettes')).create(JSON.parse(await readFile(resolve('src/main/themes/palettes/dark.json'), 'utf8')))
+    const before = await treeHash(f.target, 'themes'), review = await service.openRestore(f.file)
     const ready = await service.prepareRestore(review.token, { replace: ['preferences'], mappings: [], copyFolders: [] })
     await service.finalize(ready.token); await finishPendingRestore(f.target)
-    assert.equal(await treeHash(f.target, 'learning.json'), before)
+    assert.equal(await treeHash(f.target, 'themes'), before)
   })
   test('combined recovery limits reject before replacement, and stale final confirmation cannot overwrite', async t => {
     const f = await archive(t), service = new BackupService({ profile: f.target, appVersion: '0.9.8' }), recovery = new RecoveryStore(join(f.target, 'recovery'))
@@ -386,13 +275,13 @@ if (process.env.ION_RESTORE_CRASH_CHILD) {
   })
   test('multi-category rollback survives a real process interruption and restores all original bytes', async t => {
     const f = await archive(t), prefs = new PreferenceStore(join(f.target, 'preferences.json')); await prefs.updateSettings({ fontSize: 12 })
-    await new LearningService(join(f.target, 'learning.json')).recordTopic('loops', 'selected')
-    const before = await Promise.all(['preferences.json', 'learning.json'].map(n => treeHash(f.target, n)))
+    await new ThemeStore(f.target, resolve('src/main/themes/palettes')).create(JSON.parse(await readFile(resolve('src/main/themes/palettes/dark.json'), 'utf8')))
+    const before = await Promise.all(['preferences.json', 'themes'].map(n => treeHash(f.target, n)))
     const service = new BackupService({ profile: f.target, appVersion: '0.9.8' }), review = await service.openRestore(f.file)
-    const ready = await service.prepareRestore(review.token, { replace: ['preferences', 'learning'], mappings: [], copyFolders: [] }); await service.finalize(ready.token)
+    const ready = await service.prepareRestore(review.token, { replace: ['preferences', 'themes'], mappings: [], copyFolders: [] }); await service.finalize(ready.token)
     await interruptRestore(f.target, 'rollback-after-publication')
     assert.equal(await finishPendingRestore(f.target), 'rolled-back')
-    assert.deepEqual(await Promise.all(['preferences.json', 'learning.json'].map(n => treeHash(f.target, n))), before)
+    assert.deepEqual(await Promise.all(['preferences.json', 'themes'].map(n => treeHash(f.target, n))), before)
   })
   test('cancelling an active ZIP stream closes its input handle before cleanup', async t => {
     const f = await fixture(t), stage = join(f.root, 'stream-stage'), folder = randomUUID(), name = 'workspaces/' + folder + '/big.txt'

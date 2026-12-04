@@ -1,0 +1,842 @@
+{
+  "generatedAt": "2026-12-04T18:44:33.751Z",
+  "host": {
+    "macOS": "ProductName:\t\tmacOS\nProductVersion:\t\t27.2.1\nBuildVersion:\t\t26B131",
+    "processor": "Apple M3",
+    "ramBytes": 25769803776,
+    "architecture": "arm64",
+    "node": "v26.13.1",
+    "power": "Now drawing from 'Battery Power'",
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded"
+  },
+  "protocol": {
+    "trials": 3,
+    "scenarios": 1,
+    "idleSeconds": 3,
+    "executions": 4,
+    "tabCycles": 1,
+    "openFiles": 10,
+    "idleSettleSeconds": 3,
+    "rendererProfilingEnabled": false,
+    "startupPhaseDiagnostics": false,
+    "startup": "Process launch under Playwright to visible Welcome in DOM. New disposable profile, then same-profile relaunch. OS caches untouched.",
+    "ram": "Summed RSS from macOS ps, including app descendants and profile-marked helpers. Shared pages may be counted in multiple processes.",
+    "cpu": "Process CPU-time deltas; 100% = one logical CPU. Subprocesses that exit between samples can be missed.",
+    "typing": "Chromium keydown to second requestAnimationFrame, 30 verified characters per scenario. Presentation/compositor latency is not measured.",
+    "fixtures": "10 text files of 650 lines each, four C programs, and 40 subfolders with 25 files each. Six expanded on demand. Each subsequent tab cycle opens and closes three files."
+  },
+  "artifacts": {
+    "production": {
+      "path": "dist",
+      "logicalBytes": 16666556,
+      "includesElectron": false,
+      "fingerprint": {
+        "file": "index.html",
+        "sha256": "6ded2696fc79fafae0f894b702e217ab427ab08baf3f16848c444611ecc72aae"
+      },
+      "installerBytes": null,
+      "electron": "45.2.3",
+      "chromium": "156.0.8078.80"
+    }
+  },
+  "samples": {
+    "production": [
+      {
+        "trial": 1,
+        "freshStartupMs": 305.950291,
+        "remainingFreshProcesses": [],
+        "warmStartupMs": 314.523417,
+        "idle": {
+          "rssMiB": {
+            "n": 4,
+            "median": 431.91,
+            "min": 431.78,
+            "max": 431.95
+          },
+          "cpuPercent": 0.31,
+          "endRssMiB": 431.78125,
+          "durationMs": 3206.92,
+          "samples": [
+            {
+              "timeMs": 4299.637958,
+              "rootAlive": true,
+              "childRssMiB": 0,
+              "ideRssMiB": 431.890625,
+              "rssMiB": 431.890625,
+              "cpuSecondsByPid": {
+                "69494": 0.26,
+                "69495": 0.14,
+                "69496": 0.06,
+                "69497": 0.12
+              },
+              "cpuSecondsByIdentity": {
+                "69494:Fri Dec 4 18:44:34 2026": 0.26,
+                "69495:Fri Dec 4 18:44:34 2026": 0.14,
+                "69496:Fri Dec 4 18:44:34 2026": 0.06,
+                "69497:Fri Dec 4 18:44:34 2026": 0.12
+              },
+              "processes": [
+                "main",
+                "gpu-process",
+                "utility",
+                "renderer"
+              ]
+            },
+            {
+              "timeMs": 5366.823833,
+              "rootAlive": true,
+              "childRssMiB": 0,
+              "ideRssMiB": 431.9375,
+              "rssMiB": 431.9375,
+              "cpuSecondsByPid": {
+                "69494": 0.26,
+                "69495": 0.14,
+                "69496": 0.06,
+                "69497": 0.12
+              },
+              "cpuSecondsByIdentity": {
+                "69494:Fri Dec 4 18:44:34 2026": 0.26,
+                "69495:Fri Dec 4 18:44:34 2026": 0.14,
+                "69496:Fri Dec 4 18:44:34 2026": 0.06,
+                "69497:Fri Dec 4 18:44:34 2026": 0.12
+              },
+              "processes": [
+                "main",
+                "gpu-process",
+                "utility",
+                "renderer"
+              ]
+            },
+            {
+              "timeMs": 6436.965333,
+              "rootAlive": true,
+              "childRssMiB": 0,
+              "ideRssMiB": 431.953125,
+              "rssMiB": 431.953125,
+              "cpuSecondsByPid": {
+                "69494": 0.26,
+                "69495": 0.15,
+                "69496": 0.06,
+                "69497": 0.12
+              },
+              "cpuSecondsByIdentity": {
+                "69494:Fri Dec 4 18:44:34 2026": 0.26,
+                "69495:Fri Dec 4 18:44:34 2026": 0.15,
+                "69496:Fri Dec 4 18:44:34 2026": 0.06,
+                "69497:Fri Dec 4 18:44:34 2026": 0.12
+              },
+              "processes": [
+                "main",
+                "gpu-process",
+                "utility",
+                "renderer"
+              ]
+            },
+            {
+              "timeMs": 7506.555542,
+              "rootAlive": true,
+              "childRssMiB": 0,
+              "ideRssMiB": 431.78125,
+              "rssMiB": 431.78125,
+              "cpuSecondsByPid": {
+                "69494": 0.26,
+                "69495": 0.15,
+                "69496": 0.06,
+                "69497": 0.12
+              },
+              "cpuSecondsByIdentity": {
+                "69494:Fri Dec 4 18:44:34 2026": 0.26,
+                "69495:Fri Dec 4 18:44:34 2026": 0.15,
+                "69496:Fri Dec 4 18:44:34 2026": 0.06,
+                "69497:Fri Dec 4 18:44:34 2026": 0.12
+              },
+              "processes": [
+                "main",
+                "gpu-process",
+                "utility",
+                "renderer"
+              ]
+            }
+          ]
+        },
+        "folderOpenMs": 66.00654200000008,
+        "fileOpenMs": [
+          175.22529099999974,
+          32.834625000001324,
+          49.556375000000116,
+          50.29858400000012,
+          49.288542000000234,
+          51.21062499999971,
+          48.95166699999936,
+          50.14716700000099,
+          50.16650000000118,
+          50.05241600000045
+        ],
+        "typing": {
+          "inputMs": [
+            32,
+            32.19999998807907,
+            31.299999997019768,
+            32.80000001192093,
+            32.1000000089407,
+            32,
+            31.5,
+            32.1000000089407,
+            32,
+            32,
+            31.700000002980232,
+            31.900000005960464,
+            31.599999994039536,
+            31.5,
+            31.5,
+            31.700000002980232,
+            31.399999991059303,
+            31.700000002980232,
+            31.5,
+            31.5,
+            31.299999997019768,
+            31.799999997019768,
+            31.799999997019768,
+            31.599999994039536,
+            31.600000008940697,
+            31.5,
+            31.599999994039536,
+            31.700000002980232,
+            31.700000002980232,
+            31.69999998807907
+          ],
+          "cpuPercent": 41.81957940433237,
+          "rssMiB": 562.46875
+        },
+        "mediumExpandMs": 400.77741700000115,
+        "memory": {
+          "oneTabMiB": 531.109375,
+          "tenTabsMiB": 553.734375,
+          "mediumTreeMiB": 578.046875,
+          "closedTabsMiB": 581.375
+        },
+        "repeatRunMs": [
+          207.74616700000115,
+          158.5269580000022,
+          165.12854100000186,
+          200.96008300000176
+        ],
+        "runResources": [
+          {
+            "timeMs": 21627.07725,
+            "rootAlive": true,
+            "childRssMiB": 0,
+            "ideRssMiB": 600.0625,
+            "rssMiB": 600.0625,
+            "cpuSecondsByPid": {
+              "69494": 0.64,
+              "69495": 0.62,
+              "69496": 0.06,
+              "69497": 1.99
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.64,
+              "69495:Fri Dec 4 18:44:34 2026": 0.62,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 1.99
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer"
+            ]
+          },
+          {
+            "timeMs": 21702.37075,
+            "rootAlive": true,
+            "childRssMiB": 0,
+            "ideRssMiB": 600.4375,
+            "rssMiB": 600.4375,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.02
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.02
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer"
+            ]
+          },
+          {
+            "timeMs": 21774.561208,
+            "rootAlive": true,
+            "childRssMiB": 1.65625,
+            "ideRssMiB": 600.53125,
+            "rssMiB": 602.1875,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.03,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.03,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 21847.409292,
+            "rootAlive": true,
+            "childRssMiB": 1.65625,
+            "ideRssMiB": 600.53125,
+            "rssMiB": 602.1875,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.03,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.03,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 21920.969333,
+            "rootAlive": true,
+            "childRssMiB": 1.65625,
+            "ideRssMiB": 600.515625,
+            "rssMiB": 602.171875,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.03,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.03,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 21994.637042,
+            "rootAlive": true,
+            "childRssMiB": 1.65625,
+            "ideRssMiB": 600.515625,
+            "rssMiB": 602.171875,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.03,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.03,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 22067.827167,
+            "rootAlive": true,
+            "childRssMiB": 1.65625,
+            "ideRssMiB": 600.515625,
+            "rssMiB": 602.171875,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.03,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.03,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 22139.677125,
+            "rootAlive": true,
+            "childRssMiB": 3.203125,
+            "ideRssMiB": 600.5625,
+            "rssMiB": 603.765625,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.08,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.08,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 22211.664708,
+            "rootAlive": true,
+            "childRssMiB": 3.203125,
+            "ideRssMiB": 600.5625,
+            "rssMiB": 603.765625,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.08,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.08,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 22283.392792,
+            "rootAlive": true,
+            "childRssMiB": 3.203125,
+            "ideRssMiB": 600.5625,
+            "rssMiB": 603.765625,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.64,
+              "69496": 0.06,
+              "69497": 2.08,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.64,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.08,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 22358.553042,
+            "rootAlive": true,
+            "childRssMiB": 3.203125,
+            "ideRssMiB": 600.5625,
+            "rssMiB": 603.765625,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.65,
+              "69496": 0.06,
+              "69497": 2.08,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.65,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.08,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 22433.174333,
+            "rootAlive": true,
+            "childRssMiB": 3.203125,
+            "ideRssMiB": 600.5625,
+            "rssMiB": 603.765625,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.65,
+              "69496": 0.06,
+              "69497": 2.08,
+              "69573": 0,
+              "69574": 0
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.65,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.08,
+              "69573:Fri Dec 4 18:44:55 2026": 0,
+              "69574:Fri Dec 4 18:44:55 2026": 0
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer",
+              "child",
+              "child"
+            ]
+          },
+          {
+            "timeMs": 22506.503333,
+            "rootAlive": true,
+            "childRssMiB": 0,
+            "ideRssMiB": 600.671875,
+            "rssMiB": 600.671875,
+            "cpuSecondsByPid": {
+              "69494": 0.65,
+              "69495": 0.65,
+              "69496": 0.06,
+              "69497": 2.09
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.65,
+              "69495:Fri Dec 4 18:44:34 2026": 0.65,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 2.09
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer"
+            ]
+          }
+        ],
+        "runnerDurationMs": 823,
+        "repeatExecution": {
+          "beforeRuns": {
+            "timeMs": 19186.74825,
+            "rootAlive": true,
+            "childRssMiB": 0,
+            "ideRssMiB": 596.34375,
+            "rssMiB": 596.34375,
+            "cpuSecondsByPid": {
+              "69494": 0.59,
+              "69495": 0.58,
+              "69496": 0.06,
+              "69497": 1.75
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.59,
+              "69495:Fri Dec 4 18:44:34 2026": 0.58,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 1.75
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer"
+            ]
+          },
+          "afterRuns": {
+            "timeMs": 21540.864375,
+            "rootAlive": true,
+            "childRssMiB": 0,
+            "ideRssMiB": 599.75,
+            "rssMiB": 599.75,
+            "cpuSecondsByPid": {
+              "69494": 0.63,
+              "69495": 0.62,
+              "69496": 0.06,
+              "69497": 1.96
+            },
+            "cpuSecondsByIdentity": {
+              "69494:Fri Dec 4 18:44:34 2026": 0.63,
+              "69495:Fri Dec 4 18:44:34 2026": 0.62,
+              "69496:Fri Dec 4 18:44:34 2026": 0.06,
+              "69497:Fri Dec 4 18:44:34 2026": 1.96
+            },
+            "processes": [
+              "main",
+              "gpu-process",
+              "utility",
+              "renderer"
+            ]
+          },
+          "samples": [
+            {
+              "timeMs": 19765.785583,
+              "rootAlive": true,
+              "childRssMiB": 0,
+              "ideRssMiB": 599.734375,
+              "rssMiB": 599.734375,
+              "cpuSecondsByPid": {
+                "69494": 0.62,
+                "69495": 0.61,
+                "69496": 0.06,
+                "69497": 1.92
+              },
+              "cpuSecondsByIdentity": {
+                "69494:Fri Dec 4 18:44:34 2026": 0.62,
+                "69495:Fri Dec 4 18:44:34 2026": 0.61,
+                "69496:Fri Dec 4 18:44:34 2026": 0.06,
+                "69497:Fri Dec 4 18:44:34 2026": 1.92
+              },
+              "processes": [
+                "main",
+                "gpu-process",
+                "utility",
+                "renderer"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "trial": 2,
+        "freshStartupMs": 294.3521660000006,
+        "remainingFreshProcesses": [],
+        "warmStartupMs": 308.13741700000173
+      },
+      {
+        "trial": 3,
+        "freshStartupMs": 306.54312500000015,
+        "remainingFreshProcesses": [],
+        "warmStartupMs": 300.04212499999994
+      }
+    ]
+  },
+  "summary": {
+    "production": {
+      "freshStartupMs": {
+        "n": 3,
+        "median": 305.95,
+        "min": 294.35,
+        "max": 306.54
+      },
+      "warmStartupMs": {
+        "n": 3,
+        "median": 308.14,
+        "min": 300.04,
+        "max": 314.52
+      },
+      "idleRssMiB": {
+        "n": 1,
+        "median": 431.91,
+        "min": 431.91,
+        "max": 431.91
+      },
+      "idleEndRssMiB": {
+        "n": 1,
+        "median": 431.78,
+        "min": 431.78,
+        "max": 431.78
+      },
+      "idleCpuPercent": {
+        "n": 1,
+        "median": 0.31,
+        "min": 0.31,
+        "max": 0.31
+      },
+      "oneTabMiB": {
+        "n": 1,
+        "median": 531.11,
+        "min": 531.11,
+        "max": 531.11
+      },
+      "tenTabsMiB": {
+        "n": 1,
+        "median": 553.73,
+        "min": 553.73,
+        "max": 553.73
+      },
+      "mediumTreeMiB": {
+        "n": 1,
+        "median": 578.05,
+        "min": 578.05,
+        "max": 578.05
+      },
+      "closedTabsMiB": {
+        "n": 1,
+        "median": 581.38,
+        "min": 581.38,
+        "max": 581.38
+      },
+      "folderOpenMs": {
+        "n": 1,
+        "median": 66.01,
+        "min": 66.01,
+        "max": 66.01
+      },
+      "firstFileOpenMs": {
+        "n": 1,
+        "median": 175.23,
+        "min": 175.23,
+        "max": 175.23
+      },
+      "nextFileOpenMs": {
+        "n": 9,
+        "median": 50.05,
+        "min": 32.83,
+        "max": 51.21
+      },
+      "mediumExpandMs": {
+        "n": 1,
+        "median": 400.78,
+        "min": 400.78,
+        "max": 400.78
+      },
+      "typingKeyToSecondFrameMs": {
+        "n": 30,
+        "median": 31.7,
+        "min": 31.3,
+        "max": 32.8
+      },
+      "typingCpuPercent": {
+        "n": 1,
+        "median": 41.82,
+        "min": 41.82,
+        "max": 41.82
+      },
+      "activeIdePeakMiB": {
+        "n": 1,
+        "median": 600.67,
+        "min": 600.67,
+        "max": 600.67
+      },
+      "activeChildPeakMiB": {
+        "n": 1,
+        "median": 3.2,
+        "min": 3.2,
+        "max": 3.2
+      },
+      "runMs": {
+        "n": 4,
+        "median": 183.04,
+        "min": 158.53,
+        "max": 207.75
+      },
+      "runRssBeforeMiB": {
+        "n": 1,
+        "median": 596.34,
+        "min": 596.34,
+        "max": 596.34
+      },
+      "runRssAfterMiB": {
+        "n": 1,
+        "median": 599.75,
+        "min": 599.75,
+        "max": 599.75
+      },
+      "runRssPeakSampleMiB": {
+        "n": 1,
+        "median": 599.75,
+        "min": 599.75,
+        "max": 599.75
+      },
+      "runRssDeltaMiB": {
+        "n": 1,
+        "median": 3.41,
+        "min": 3.41,
+        "max": 3.41
+      }
+    }
+  }
+}

@@ -6,8 +6,6 @@ import './onboarding.css';
 const routes: { id: WorkspaceMode; title: string; detail: string; icon: IconName }[] = [
   { id: 'free', title: 'Code', detail: 'An open editor for whatever you’re building.', icon: 'code' },
   { id: 'projects', title: 'Project Lens', detail: 'See what your project is about at a glance.', icon: 'map' },
-  { id: 'learn', title: 'Learn a Language', detail: 'Explore lessons and exercises offline.', icon: 'book' },
-  { id: 'practice', title: 'Practice Coding', detail: 'Solve local challenges and revisit saved attempts.', icon: 'flask' },
 ];
 
 interface OnboardingProps {

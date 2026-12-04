@@ -1,1 +1,0 @@
-export { PracticeStore } from './store'

@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { ExplanationRequest } from '../src/shared/explanations'
-import type { PackLesson } from '../src/shared/learning-packs'
 import type { ProjectLensReference, ProjectLensSnapshot } from '../src/shared/project-lens'
 import { prepareContext, type ExplanationContextOptions } from '../src/main/explanations/context'
 import { WorkspaceFiles, revision } from '../src/main/files'
@@ -12,8 +11,6 @@ import { ProjectLensSession } from '../src/main/project-lens/session'
 
 const signal = () => new AbortController().signal
 const tutor = (more = {}): ExplanationRequest => ({ purpose: 'tutor', action: 'concept', question: 'Explain this evidence.', ...more })
-const lesson: PackLesson = { id: 'values', title: 'Values', section: 'Syntax', explanation: 'Names refer to values.',
-  example: 'print(3)', practice: 'Predict the output.', api: [] }
 const safe = /selected explanation context/
 
 async function fixture(t: TestContext, scope = new WorkspaceFiles()) {
@@ -27,15 +24,14 @@ async function fixture(t: TestContext, scope = new WorkspaceFiles()) {
   await writeFile(join(other, 'private.py'), 'private content')
   await scope.grant(root, 'folder')
   const session = new ProjectLensSession(() => state.scope)
-  const state = { current: true, scope, lesson: structuredClone(lesson), snapshot: null as ProjectLensSnapshot | null,
-    lessonCalls: 0, lensCalls: 0, opened: [] as ProjectLensReference[] }
+  const state = { current: true, scope, snapshot: null as ProjectLensSnapshot | null,
+    lensCalls: 0, opened: [] as ProjectLensReference[] }
   const snapshot = await session.analyze(root)
   state.snapshot = snapshot
   let live = true
   t.after(() => session.close())
   const options: ExplanationContextOptions = {
     scope: () => state.scope, isCurrent: () => state.current,
-    lesson: async (packId, lessonId) => { state.lessonCalls++; assert.equal(packId, 'python'); assert.equal(lessonId, 'values'); return state.lesson },
     lens: async requested => {
       state.lensCalls++; assert.equal(requested, root)
       return { snapshot: state.snapshot!, validate: async () => { if (!live) throw new Error('private raw lease failure') },
@@ -48,32 +44,28 @@ async function fixture(t: TestContext, scope = new WorkspaceFiles()) {
   return { scratch, root, other, path, scope, state, options, reference, project, invalidate: () => { live = false } }
 }
 
-test('question-only and explicit lesson/buffer context preserve authoritative and provided-evidence distinctions', async t => {
+test('question-only and explicit buffer/diagnostic context preserve authoritative and provided-evidence distinctions', async t => {
   const f = await fixture(t)
   const question = await prepareContext(tutor(), signal(), f.options)
   assert.deepEqual(question.input.sources, [])
-  assert.equal(f.state.lessonCalls, 0); assert.equal(f.state.lensCalls, 0)
+  assert.equal(f.state.lensCalls, 0)
   const noProject = await prepareContext({ purpose: 'project-lens', action: 'health', question: 'What evidence would help?' }, signal(), f.options)
   assert.deepEqual(noProject.input.sources, [])
   assert.ok(noProject.exclusions.some(row => row.includes('remain unknown')))
   assert.equal(f.state.lensCalls, 0)
-  const request = tutor({ lesson: { packId: 'python', lessonId: 'values' }, code: { path: f.path,
+  const request = tutor({ code: { path: f.path,
     label: 'main.py (unsaved)', text: 'print("unsaved")', version: 7 }, diagnostic: 'SyntaxError: expected colon' })
   const context = await prepareContext(request, signal(), f.options)
-  assert.deepEqual(context.input.sources.map(source => source.origin), ['lesson', 'editor-buffer', 'diagnostic'])
-  assert.match(context.input.sources[0].text, /Names refer to values/)
-  assert.equal(context.input.sources[1].text, 'print("unsaved")')
-  assert.notEqual(await readFile(f.path, 'utf8'), context.input.sources[1].text)
+  assert.deepEqual(context.input.sources.map(source => source.origin), ['editor-buffer', 'diagnostic'])
+  assert.equal(context.input.sources[0].text, 'print("unsaved")')
+  assert.notEqual(await readFile(f.path, 'utf8'), context.input.sources[0].text)
   assert.ok(context.exclusions.some(row => row.includes('renderer-provided, unverified')))
   assert.ok(context.exclusions.some(row => row.includes('not independent proof')))
   assert.doesNotMatch(JSON.stringify(context.input), new RegExp(f.root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   assert.equal(Object.isFrozen(context.input.sources[0]), true)
-  const source = context.input.sources[1]
+  const source = context.input.sources[0]
   assert.deepEqual(await context.openCitation({ sourceId: source.id, startLine: 1, endLine: 1 }),
     { label: 'main.py (unsaved)', text: 'print("unsaved")' })
-  const selectedLesson = context.input.sources[0]
-  assert.deepEqual((await context.openCitation({ sourceId: selectedLesson.id, startLine: 1, endLine: 1 })).lesson,
-    { packId: 'python', lessonId: 'values' })
 })
 
 test('explain-selection accepts only the bounded, explicitly supplied editor excerpt', async t => {
@@ -131,11 +123,10 @@ test('Ask Ion context can include only a question and one optional editor excerp
   assert.equal(selected.input.sources.length, 1)
   assert.equal(selected.input.sources[0].origin, 'editor-buffer')
   assert.equal(selected.input.sources[0].text, code.text)
-  for (const extra of [{ question: ' \n ' }, { action: 'hint' }, { lesson: { packId: 'python', lessonId: 'values' } },
+  for (const extra of [{ question: ' \n ' }, { action: 'hint' },
     { diagnostic: 'error' }, { project: { root: f.root, refs: [] } }]) {
     await assert.rejects(prepareContext({ ...request, ...extra }, signal(), f.options), safe)
   }
-  assert.equal(f.state.lessonCalls, 0)
   assert.equal(f.state.lensCalls, 0)
 })
 
@@ -169,9 +160,6 @@ test('changed sources, lessons, lease, scope, root identity and owner invalidate
   await writeFile(f.path, 'different source')
   await assert.rejects(context.validate(), safe)
   await assert.rejects(context.openCitation({ sourceId: context.input.sources[1].id, startLine: 1, endLine: 1 }), safe)
-  const localLesson = await prepareContext(tutor({ lesson: { packId: 'python', lessonId: 'values' } }), signal(), f.options)
-  f.state.lesson.explanation = 'Changed after review.'
-  await assert.rejects(localLesson.validate(), safe)
   const context2 = await prepareContext(f.project([]), signal(), f.options)
   f.invalidate()
   await assert.rejects(context2.validate(), safe)
@@ -274,11 +262,8 @@ test('input schema, source totals, explicit root and lesson validation reject sp
     tutor({ code: { label: '/private/name.py', text: 'x', version: 1 } }),
     tutor({ code: { label: 'x', text: 'x'.repeat(8193), version: 1 } }),
     tutor({ code: { label: 'x', path: join(f.other, 'private.py'), text: 'x', version: 1 } }),
-    tutor({ lesson: { packId: 'python', lessonId: 'values', text: 'spoofed lesson' } }),
     { ...f.project(), project: { root: f.other, refs: [] } }, f.project(Array(5).fill(f.reference)), f.project([f.reference, f.reference])]
   for (const request of bad) await assert.rejects(prepareContext(request, signal(), f.options), safe)
-  f.state.lesson.id = 'wrong'
-  await assert.rejects(prepareContext(tutor({ lesson: { packId: 'python', lessonId: 'values' } }), signal(), f.options), safe)
   const refs = []
   for (let i = 0; i < 4; i++) {
     const path = join(f.root, 'many' + i + '.py'); await writeFile(path, 'x'.repeat(8192))
@@ -354,5 +339,5 @@ test('streaming consent selects only the transport and never enters the source c
   for (const invalid of ['yes', 1, null, {}]) {
     await assert.rejects(prepareContext(tutor({ stream: invalid }), signal(), f.options), safe)
   }
-  assert.equal(f.state.lessonCalls + f.state.lensCalls, 0)
+  assert.equal(f.state.lensCalls, 0)
 })

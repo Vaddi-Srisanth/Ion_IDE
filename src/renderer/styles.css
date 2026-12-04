@@ -29,20 +29,20 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 h1, h2, h3, p { margin: 0; }
 svg { flex: none; }
 .app-shell {
-  --background: #101216;
-  --surface: #15191f;
-  --surface-2: #1b2029;
-  --surface-3: #252c37;
-  --panel: #12161c;
-  --border: #303846;
-  --subtle-border: #242b36;
+  --background: #0d0f14;
+  --surface: #171b22;
+  --surface-2: #1d232c;
+  --surface-3: #283039;
+  --panel: #10141a;
+  --border: #2c3542;
+  --subtle-border: #1f2630;
   --ink: #e9eff8;
   --text: #bdc8d7;
   --muted: #91a0b4;
-  --dim: #79879a;
+  --dim: #96a5b7;
   --accent: #80afff;
   --accent-ink: #0b1c38;
-  --accent-bg: #1b2b45;
+  --accent-bg: #182942;
   --mint: #91ddae;
   --lilac: #bdabec;
   --amber: #ebc394;
@@ -136,6 +136,9 @@ svg { flex: none; }
   .titlebar:has(.title-update) .title-actions { flex: none; margin-left: 0; }
 }
 .signal { width: 6px; height: 6px; display: inline-block; flex: none; border-radius: 50%; background: var(--accent); }
+.file-icon { flex: none; display: inline-block; vertical-align: middle; }
+.workspace-search-results h3 { display: flex; align-items: center; gap: 7px; }
+.picker-results [role="option"] { display: flex; align-items: center; gap: 9px; }
 
 .welcome { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .welcome-inner { max-width: 1096px; min-height: 100%; margin: 0 auto; padding: clamp(32px, 7vh, 72px) clamp(24px, 5vw, 64px) 32px; }
@@ -439,6 +442,9 @@ svg { flex: none; }
 }
 .auxiliary-frame > * { min-width: 0; }
 .auxiliary-underlay:not([hidden]) { display: contents; }
+/* Immersive Ion Learn: the three-pane workspace fills the content area. */
+.workspace[data-aux-fill="true"] .auxiliary-frame { flex: 1 1 auto; overflow: hidden; border-inline-start: none; }
+.workspace[data-aux-fill="true"] .editor-column { display: none; }
 .editor-view-row:has(> .source-control-diff-slot) { position: relative; }
 .editor-view-row:has(> .source-control-diff-slot) > :not(.source-control-diff-slot) { visibility: hidden; }
 .source-control-diff-slot { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--background); }

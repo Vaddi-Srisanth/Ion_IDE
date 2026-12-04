@@ -7,6 +7,7 @@ import type { BottomTab } from '../shared/terminal';
 import { errorMessage, type Documents, type Tab } from './documents';
 import { Explorer } from './Explorer';
 import { Icon } from './icons';
+import { FileIcon } from './file-icons';
 import { loadEditor, loadedEditor } from './load-editor';
 import type MonacoSurface from './MonacoSurface';
 import type { EditorActions } from './MonacoSurface';
@@ -119,7 +120,7 @@ function EditorGroupPane({ group, activeGroupId, documents, copilotActive, group
             event.dataTransfer.setData('application/x-ion-editor-tab', JSON.stringify({ tabId: tab.id, groupId: group.id }));
           }}>
           <button className="tab-name" role="tab" aria-selected={active?.id === tab.id} title={tab.path ?? tab.name}
-            onClick={() => groups.select(group.id, tab.id)}><Icon name={/\.[ch]$/i.test(tab.name) ? 'code' : 'file'} size={14}/><span>{tab.name}</span></button>
+            onClick={() => groups.select(group.id, tab.id)}><FileIcon name={tab.name} isFolder={false} size={15}/><span>{tab.name}</span></button>
           <button className={`tab-close ${tab.dirty ? 'tab-dirty' : ''}`} data-testid="group-close-tab"
             aria-label={`Close ${tab.name}`} onClick={() => onCloseTab(tab.id)}><Icon name="x" size={13}/></button>
         </div>)}
@@ -135,7 +136,7 @@ function EditorGroupPane({ group, activeGroupId, documents, copilotActive, group
     </div>
     <div className="editor-group-content">
       {active && <div className="editor-breadcrumb" title={active.path ?? active.name}>
-        <Icon name={owner ? 'folder' : 'file'} size={13}/><strong>{owner && active.path
+        <FileIcon name={active.name} isFolder={false} size={14}/><strong>{owner && active.path
           ? owner.name + '/' + active.path.slice(owner.path.length).replace(/^[/\\]+/, '').replaceAll('\\', '/') : active.name}</strong>
       </div>}
       {active?.conflict && <div className="conflict-banner" role="alert"><Icon name="warning" size={16}/>
@@ -369,7 +370,6 @@ export interface WorkbenchProps {
   debugStopped?: { path: string; line: number };
   onToggleBreakpoint(path: string, line: number): void;
   onRevealProblem(index: number): void;
-  onExplainProblem(index: number): void;
   onNavigateSource(path: string, line: number, column: number): void;
   navigation: { back: boolean; forward: boolean };
   onHistory(direction: 'back' | 'forward'): void;
@@ -423,7 +423,7 @@ export function Workbench(props: WorkbenchProps) {
     onToggleAuxiliary, onWorkspace, onToggleExplorer, onToggleSourceControl, onToggleDebug,
     active, tabs, root, roots, target, treeRevision, settings, activeTheme, accentColor,
     runConsole, bottomTab, problemRows, problemFile, problemsStale, selectedProblem, problemMarkers,
-    debugEnabled, debugBreakpoints, debugStopped, onToggleBreakpoint, onRevealProblem, onExplainProblem,
+    debugEnabled, debugBreakpoints, debugStopped, onToggleBreakpoint, onRevealProblem,
     terminalFocus, terminalController, onBottomTab, onToggleBottom, canRun, canRerun, cursorRef,
     onSelect, onCloseTab, onTabContextAction, canReopenClosedTab, onReopenClosedTab, onOpenEntry, onTarget, onCreate, onRename, onTrash,
     onExplorerContextAction, onRefresh,
@@ -663,9 +663,14 @@ export function Workbench(props: WorkbenchProps) {
   const live = activeCode && settings.smartLanguages.includes(fileLanguage(activeCode.name).id)
     && languageReport && activeCode.path === languageReport.path ? languageReport : null;
   const bottomTabs = <BottomTabs active={bottomTab} count={problemRows.length + (live?.rows.length ?? 0)} onSelect={onBottomTab}/>;
+  // Ion Learn is an immersive three-pane workspace: when it is the active panel
+  // it fills the content area (the editor column and explorer step aside) so the
+  // Tutor, exercise editor and concept panes each get real width. Project Lens,
+  // Source Control and Run/Debug keep their fixed sidebar instead.
+  const auxFill = Boolean(auxiliary) && !sourceControl && !debugPanel && mode === 'learn';
   return (
     <>
-      <main className="workspace" style={panelSizes} data-testid="workspace" aria-label={`${modeName} workspace`} data-mode={mode}>
+      <main className="workspace" style={panelSizes} data-testid="workspace" aria-label={`${modeName} workspace`} data-mode={mode} data-aux-fill={auxFill || undefined}>
         <nav className="activity-bar" aria-label="Workspace panels">
           <button className="activity-button" title={hint('toggle-explorer', 'Toggle Explorer')} aria-label="Toggle Explorer"
             aria-pressed={settings.showExplorer} onClick={onToggleExplorer}>
@@ -692,13 +697,13 @@ export function Workbench(props: WorkbenchProps) {
             aria-label={mode === 'projects' ? 'Toggle Project Lens panel' : 'Project Lens'} data-testid="navigate-projects"
             aria-pressed={mode === 'projects' && Boolean(auxiliary) && !sourceControl}
             onClick={() => mode === 'projects' ? onToggleAuxiliary() : onWorkspace('projects')}><Icon name="map" size={18}/><span>Lens</span></button>
-          <button className="activity-button experience-button" type="button" title={mode === 'learn' || mode === 'practice' ? hint('toggle-auxiliary', `Toggle ${modeName} panel`) : 'Learn'}
-            aria-label={mode === 'learn' || mode === 'practice' ? `Toggle ${modeName} panel` : 'Learn'} data-testid="navigate-learn"
-            aria-pressed={(mode === 'learn' || mode === 'practice') && Boolean(auxiliary) && !sourceControl}
-            onClick={() => mode === 'learn' || mode === 'practice' ? onToggleAuxiliary() : onWorkspace('learn')}><Icon name="book" size={18}/><span>Learn</span></button>
+          <button className="activity-button experience-button" type="button" title={mode === 'learn' ? hint('toggle-auxiliary', 'Toggle Ion Learn panel') : 'Ion Learn'}
+            aria-label={mode === 'learn' ? 'Toggle Ion Learn panel' : 'Ion Learn'} data-testid="navigate-learn"
+            aria-pressed={mode === 'learn' && Boolean(auxiliary) && !sourceControl}
+            onClick={() => mode === 'learn' ? onToggleAuxiliary() : onWorkspace('learn')}><Icon name="book" size={18}/><span>Learn</span></button>
           <div className="activity-end"><span className="signal" title="Local workspace"/></div>
         </nav>
-        {settings.showExplorer && <>
+        {settings.showExplorer && !auxFill && <>
           <div className="explorer-frame">
             <Explorer
               root={root} roots={roots} activePath={active?.path ?? null} target={target} tabs={tabs} revision={treeRevision}
@@ -717,8 +722,8 @@ export function Workbench(props: WorkbenchProps) {
             {debugPanel && <div className="auxiliary-underlay" hidden={Boolean(sourceControl)}>{debugPanel}</div>}
             {sourceControl}
           </div>
-          <Splitter label={sourceControl ? 'Resize Source Control' : debugPanel ? 'Resize Run and Debug' : `Resize ${modeName} panel`} value={settings.auxiliaryWidth} setting="auxiliaryWidth"
-            min={220} max={620} onResize={onSettings}/>
+          {!auxFill && <Splitter label={sourceControl ? 'Resize Source Control' : debugPanel ? 'Resize Run and Debug' : `Resize ${modeName} panel`} value={settings.auxiliaryWidth} setting="auxiliaryWidth"
+            min={220} max={620} onResize={onSettings}/>}
         </>}
         <div className="editor-column">
           <div className="editor-stack">
@@ -739,7 +744,7 @@ export function Workbench(props: WorkbenchProps) {
                     data-testid="tab" data-path={tab.path ?? undefined} onContextMenu={(event) => openTabMenu(event, tab.id)}>
                     <button className="tab-name" title={tab.path ?? (tab.recoveredFrom ? `Recovered from ${tab.recoveredFrom}` : tab.name)} aria-current={active?.id === tab.id ? 'true' : undefined}
                       onClick={() => onSelect(tab.id)}>
-                      <Icon name={/\.[ch]$/i.test(tab.name) ? 'code' : 'file'} size={14}/><span>{tab.name}</span>
+                      <FileIcon name={tab.name} isFolder={false} size={15}/><span>{tab.name}</span>
                     </button>
                     <button className={`tab-close ${tab.dirty ? 'tab-dirty' : ''}`} data-testid="close-tab"
                       data-path={tab.path ?? undefined} aria-label={`Close ${tab.name}`}
@@ -779,7 +784,7 @@ export function Workbench(props: WorkbenchProps) {
                         disabled={!navigation.back} onClick={() => onHistory('back')}><Icon name="arrow" size={13}/></button>
                       <button className="icon-button" aria-label="Go Forward" title="Go Forward" type="button"
                         disabled={!navigation.forward} onClick={() => onHistory('forward')}><Icon name="arrow" size={13}/></button>
-                      <Icon name={activeWorkspaceRoot ? 'folder' : 'file'} size={13}/>
+                      <FileIcon name={activeCode.name} isFolder={false} size={14}/>
                       <strong>{activeWorkspaceRoot && activeCode.path
                         ? activeWorkspaceRoot.name + '/' + activeCode.path.slice(activeWorkspaceRoot.path.length).replace(/^[/\\]+/, '').replaceAll('\\', '/')
                         : activeCode.name}</strong>
@@ -868,7 +873,7 @@ export function Workbench(props: WorkbenchProps) {
                     const location = live.rows[index]?.problem.location;
                     if (location) editorActions.current?.goToLine(location.line, location.column, activeCode?.id);
                   } } : undefined} stale={problemsStale} selected={selectedProblem}
-                  onReveal={onRevealProblem} onExplain={onExplainProblem} onClose={onToggleBottom}/>
+                  onReveal={onRevealProblem} onClose={onToggleBottom}/>
                 : <Output store={runConsole} tabs={bottomTabs} canRun={canRun} canRerun={canRerun} onRun={onRun} onRerun={onRerun} onStop={onStop}
                   onInput={onRunInput} onResize={onConsoleResize} onClose={onToggleBottom}/>}
             </div>

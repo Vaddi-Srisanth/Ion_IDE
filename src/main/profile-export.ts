@@ -4,9 +4,6 @@ import { dirname, join } from 'node:path'
 import { isCustomThemeId } from '../shared/themes'
 import { isWithin } from './files'
 import type { PreferenceStore } from './preferences'
-import {
-  learningLibraryDirectory, learningLibraryRegistry, maxLearningLibraryBytes, packProfileFiles, parseInstalledLibrary,
-} from './learning/catalog-store'
 
 const KiB = 1024
 const exportLimit = 64 * KiB * KiB
@@ -102,30 +99,6 @@ export async function exportLocalProfile(userData: string, destination: string, 
 
   try {
     await store('preferences.json', JSON.stringify(await preferences.exportSnapshot()) + '\n')
-    const learning = await copy('learning.json', 512 * KiB)
-    const libraryFolder = join(source, learningLibraryDirectory)
-    const libraryPath = await realpath(libraryFolder).catch((error: unknown) => {
-      if (missing(error)) return null
-      throw error
-    })
-    if (libraryPath !== null && libraryPath !== libraryFolder) throw new Error('The learning library uses a symbolic link.')
-    const libraryFile = join(learningLibraryDirectory, learningLibraryRegistry)
-    const library = libraryPath && await readStoredFile(join(source, libraryFile), maxLearningLibraryBytes)
-    let learningPacks = 0
-    if (library) {
-      const { installed } = parseInstalledLibrary(library.toString('utf8'))
-      for (const pack of installed) {
-        for (const file of await packProfileFiles(libraryFolder, pack)) {
-          if (!await copy(join(learningLibraryDirectory, file.name), file.limit)) {
-            throw new Error('Installed learning packs changed during export. Try again.')
-          }
-        }
-        learningPacks++
-      }
-      const current = await readStoredFile(join(source, libraryFile), maxLearningLibraryBytes)
-      if (!current?.equals(library)) throw new Error('The learning library changed during export. Try again.')
-      await store(libraryFile, library)
-    }
     const projects = await copyStore('projects-v1', (name) => projectName.test(name), 512, 320 * KiB)
     const themeFolder = await realpath(join(source, 'themes')).catch((error: unknown) => {
       if (missing(error)) return null
@@ -136,7 +109,7 @@ export async function exportLocalProfile(userData: string, destination: string, 
       name.endsWith('.json') && isCustomThemeId(name.slice(0, -5)), 1000, 8 * KiB) : 0
     await store('ion-profile-backup.json', JSON.stringify({
       format: 'ion-local-profile', version: 1, exportedAt,
-      preferences: true, learning, learningPacks, projects, themes,
+      preferences: true, projects, themes,
     }, null, 2) + '\n')
     if (await realpath(output) !== output) throw new Error('The selected export folder changed.')
     await rename(stage, exported)

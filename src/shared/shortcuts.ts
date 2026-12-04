@@ -69,6 +69,7 @@ const commands = {
   'toggle-terminal': { label: 'Toggle Terminal', key: 'Mod+Shift+J' },
   'focus-terminal': { label: 'Focus Terminal', key: 'Mod+Alt+J' },
   'toggle-auxiliary': { label: 'Toggle Workspace Panel' },
+  'toggle-chat': { label: 'Toggle Ion Chat' },
   run: { label: 'Run Active File', key: 'F5' },
   'run-task': { label: 'Run Task…', key: 'Mod+Shift+B' },
   'start-debugging': { label: 'Start Debugging', key: 'F6' },

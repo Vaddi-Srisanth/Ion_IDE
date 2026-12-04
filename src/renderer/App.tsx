@@ -8,13 +8,13 @@ import { RunConsoleStore } from './run-console/store';
 import { isWithin, sourceControlPathKey } from './paths';
 import { Welcome } from './Welcome';
 import { Onboarding } from './onboarding/Onboarding';
-import type { CompilerProblem, LearningDiagnostic, LearningFeedback } from '../shared/learning';
+import type { CompilerProblem } from '../shared/diagnostics';
 import type { ProblemMarker, ProblemRow } from './Problems';
-import { diagnosticPackIds, type PackLibrary } from '../shared/learning-packs';
 import type { ThemeData } from '../shared/themes';
 import { documentFormat } from '../shared/viewers';
 import { canPreviewWeb, runLanguage } from '../shared/run-console';
 import { appearanceFor, systemAppearance, themeForPreference } from './appearance';
+import { setFileIconConfig } from './file-icons';
 import { Workbench, type DocumentSplitActions, type ExplorerContextAction, type TabContextAction } from './Workbench';
 import { commandEntries, displayShortcut, effectiveShortcut, type ShortcutOverrides } from '../shared/shortcuts';
 import { starterCode, starterLanguageFor, starterLanguages, type StarterLanguage } from '../shared/starter-code';
@@ -37,8 +37,7 @@ type Dialog =
   | { kind: 'settings'; browseThemes?: boolean }
   | { kind: 'backup'; mode: 'backup' | 'restore' }
   | { kind: 'language-support' }
-  | { kind: 'learning-content' }
-  | { kind: 'explanation'; request: ExplanationRequest; tabId: string | null; root: string | null; mode: WorkspaceMode; epoch?: number; learningPack: string | null; editTarget?: ReviewedEditorSelection }
+  | { kind: 'explanation'; request: ExplanationRequest; tabId: string | null; root: string | null; mode: WorkspaceMode; epoch?: number; editTarget?: ReviewedEditorSelection }
   | { kind: 'explanation-excerpt'; label: string; text: string }
   | { kind: 'recommendations'; reply: ExplanationReply; review: ExplanationReview; root: Entry }
   | { kind: 'source-references'; locations?: SourceReference[] }
@@ -63,23 +62,22 @@ type Dialog =
 
 async function loadPanel(mode: OptionalPanel) {
   switch (mode) {
-    case 'learn': return { mode, Component: (await import('./learning/LearningPane')).LearningPane };
+    case 'learn': return { mode, Component: (await import('./learn/LearnWorkspace')).LearnWorkspace };
     case 'projects': return { mode, Component: (await import('./projects/ProjectsPanel')).default };
-    case 'practice': return { mode, Component: (await import('./practice/PracticePane')).PracticePane };
   }
 }
 
 type LoadedPanel = Awaited<ReturnType<typeof loadPanel>>;
 type PanelContent = { key: string; module: LoadedPanel } | { key: string; error: string };
-const modeNames: Record<WorkspaceMode, string> = { free: 'Code', learn: 'Learn', projects: 'Project Lens', practice: 'Practice Lab' };
+const modeNames: Record<WorkspaceMode, string> = { free: 'Code', learn: 'Ion Learn', projects: 'Project Lens' };
 const bridge = window.ion;
 const Commands = lazy(async () => ({ default: (await import('./CommandPicker')).Commands }));
 const QuickOpen = lazy(async () => ({ default: (await import('./CommandPicker')).QuickOpen }));
 const WorkspaceSearch = lazy(() => import('./WorkspaceSearch'));
 const LanguageSupport = lazy(() => import('./LanguageSupport'));
 const BackupDialog = lazy(async () => ({ default: (await import('./backup/BackupDialog')).BackupDialog }));
-const LearningContentSettings = lazy(async () => ({ default: (await import('./learning/LearningContentSettings')).LearningContentSettings }));
 const ExplanationDialog = lazy(async () => ({ default: (await import('./explanations/ExplanationDialog')).ExplanationDialog }));
+const ChatPanel = lazy(async () => ({ default: (await import('./chat/ChatPanel')).ChatPanel }));
 const ReviewRecommendations = lazy(async () => ({ default: (await import('./projects/ReviewRecommendations')).ReviewRecommendations }));
 const SourceControlPanel = lazy(() => import('./source-control/SourceControlPanel'));
 const SourceControlDiffView = lazy(() => import('./source-control/SourceControlDiffView'));
@@ -114,7 +112,6 @@ interface RunReport {
   epoch?: number;
   revision?: string;
   problems: CompilerProblem[];
-  feedback?: LearningFeedback;
 }
 
 interface ClosedTab {
@@ -149,6 +146,7 @@ export function App() {
   const displayTheme = previewTheme ?? activeTheme;
   const themeChanging = useRef(false);
   const appearance = useMemo(() => appearanceFor(displayTheme, settings.accent), [displayTheme, settings.accent]);
+  useEffect(() => { setFileIconConfig(settings.iconTheme, appearance.kind === 'light'); }, [settings.iconTheme, appearance.kind]);
   const [recents, setRecents] = useState<RecentEntry[]>([]);
   const [recoveryDrafts, setRecoveryDrafts] = useState<RecoveryDraft[]>([]);
   const [screen, setScreen] = useState<'welcome' | 'editor'>('welcome');
@@ -156,33 +154,12 @@ export function App() {
   const dismissOnboarding = useCallback(() => setOnboarding(null), []);
   const [mode, setMode] = useState<WorkspaceMode>('free');
   const [auxiliaryVisible, setAuxiliaryVisible] = useState(true);
-  const [packLibrary, setPackLibrary] = useState<PackLibrary | null>(null);
-  const packVisibility = useRef<'hidden' | 'learn'>('hidden');
-  const selectedLearningLanguage = useRef<string | null>(null);
-  const applyPackLibrary = useCallback((library: PackLibrary) => {
-    selectedLearningLanguage.current = library.selected;
-    const visibility = packVisibility.current;
-    if (visibility === 'hidden') return;
-    setPackLibrary(library);
-  }, []);
-  const [packLoadError, setPackLoadError] = useState<string>();
-  const [packAttempt, setPackAttempt] = useState(0);
   const [runReport, setRunReport] = useState<RunReport | null>(null);
   const [selectedProblem, setSelectedProblem] = useState<number>();
-  const [lensSelection, setLensSelection] = useState<{ diagnostic: LearningDiagnostic; request: number }>();
-  const lensRequest = useRef(0);
-  const [practiceExercise, setPracticeExercise] = useState<string>();
-  const practiceDraft = useRef(false);
   const projectDraft = useRef(false);
-  const markPracticeDraft = useCallback((dirty: boolean) => { practiceDraft.current = dirty; }, []);
   const markProjectDraft = useCallback((dirty: boolean) => { projectDraft.current = dirty; }, []);
-  const closeAuxiliary = useCallback(() => {
-    setAuxiliaryVisible(false);
-    setLensSelection(undefined);
-  }, []);
   const toggleAuxiliary = useCallback(() => {
     setAuxiliaryVisible((visible) => !visible);
-    setLensSelection(undefined);
   }, []);
   const [hasWorkspace, setHasWorkspace] = useState(false);
   const [root, setRoot] = useState<Entry | null>(null);
@@ -283,17 +260,15 @@ export function App() {
     }
   }, [root?.path]);
   const panelMode = screen === 'editor' && auxiliaryVisible && mode !== 'free' ? mode : null;
-  const needsPackLibrary = screen === 'editor' && panelMode === 'learn';
   const panelRoot = panelMode === 'projects' ? root?.path : undefined;
   const panelKey = panelMode ? panelMode + (panelRoot ? ':' + panelRoot : '') : null;
   const [panelContent, setPanelContent] = useState<PanelContent | null>(null);
   const [panelAttempt, setPanelAttempt] = useState(0);
   const requestedPanel = useRef<string | null>(null);
-  const learningPanel = useRef(false);
 
   const [treeRevision, setTreeRevision] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [tutorLesson, setTutorLesson] = useState<{ packId: string; lessonId: string; request: number }>();
+  const [chatOpen, setChatOpen] = useState(false);
   const explanationOpening = useRef(false);
   const explanationMode = useRef(mode);
   explanationMode.current = mode;
@@ -412,21 +387,15 @@ export function App() {
   }, [documents]);
   const reportTab = runReport && tabs.find(({ id }) => id === runReport.tabId);
   const sourceCurrent = Boolean(runReport && reportTab && reportMatchesTab(documents, runReport, reportTab));
-  const feedback = mode === 'learn' && packLibrary?.selected === runReport?.feedback?.language
-    && (settings.learningLens || runReport?.feedback?.language !== 'c')
-    ? runReport?.feedback : undefined;
   const problemRows = useMemo<ProblemRow[]>(() => runReport?.problems.map((problem) => ({
     problem,
-    lesson: feedback?.language === 'c' ? feedback.diagnostics.find((diagnostic) => diagnostic.phase === 'compile'
-      && diagnostic.raw === problem.raw && diagnostic.confidence === 'high'
-      && (diagnostic.concepts.length > 0 || diagnostic.packTopic)) : undefined,
     canReveal: sourceCurrent && isReportLocation(runReport, problem),
-  })) ?? [], [runReport, feedback, sourceCurrent]);
+  })) ?? [], [runReport, sourceCurrent]);
   const problemMarkers = useMemo<ProblemMarker[] | undefined>(() => {
     if (!runReport || activeId !== runReport.tabId) return undefined;
-    const rows = problemRows.flatMap(({ problem, lesson, canReveal }, index) =>
+    const rows = problemRows.flatMap(({ problem, canReveal }, index) =>
       canReveal && problem.location && problem.severity !== 'note'
-        ? [{ line: problem.location.line, lens: Boolean(lesson), selected: selectedProblem === index }] : []);
+        ? [{ line: problem.location.line, lens: false, selected: selectedProblem === index }] : []);
     return rows.length ? rows : undefined;
   }, [activeId, problemRows, runReport, selectedProblem]);
   const notebookRunning = tabs.some((tab) => tab.notebookRunning);
@@ -455,9 +424,8 @@ export function App() {
   useEffect(() => {
     setDialog(current => current?.kind === 'explanation' && (current.root !== (root?.path ?? null)
       || current.mode !== mode || current.tabId !== activeId || current.epoch !== active?.epoch
-      || settings.resourceProfile !== 'full' || screen !== 'editor' || active?.conflict
-      || current.mode === 'learn' && current.learningPack !== (packLibrary?.selected ?? null)) ? null : current);
-  }, [root?.path, mode, activeId, active?.epoch, active?.conflict, settings.resourceProfile, screen, packLibrary?.selected]);
+      || settings.resourceProfile !== 'full' || screen !== 'editor' || active?.conflict) ? null : current);
+  }, [root?.path, mode, activeId, active?.epoch, active?.conflict, settings.resourceProfile, screen]);
 
   async function openExplanation(request: ExplanationRequest, selectedCode?: string) {
     if (explanationOpening.current || settingsRef.current.resourceProfile !== 'full') return;
@@ -477,7 +445,7 @@ export function App() {
       const tab = current.tabs.find(item => item.id === current.activeId);
       setDialog({ kind: 'explanation', request: { ...request, ...(code ? { code } : {}), ...(request.diagnostic ? { diagnostic: diagnosticContext(request.diagnostic) } : {}) },
         tabId: current.activeId, root: ownerRoot, mode: ownerMode, epoch: tab?.epoch,
-        learningPack: selectedLearningLanguage.current, ...(editTarget ? { editTarget } : {}) });
+        ...(editTarget ? { editTarget } : {}) });
     } catch (reason) { notify(errorMessage(reason), true); }
     finally { explanationOpening.current = false; }
   }
@@ -486,8 +454,6 @@ export function App() {
     if (result.entry) {
       if (result.range) void navigateSource({ path: result.entry.path, line: result.range.startLine, column: result.range.startColumn });
       else openWorkbenchEntry(result.entry);
-    } else if (result.lesson) {
-      setTutorLesson({ ...result.lesson, request: performance.now() });
     } else if (result.text !== undefined) setDialog({ kind: 'explanation-excerpt', label: result.label ?? 'Reviewed excerpt', text: result.text });
   };
 
@@ -592,36 +558,6 @@ export function App() {
     });
     return () => { current = false; };
   }, [panelKey, panelMode, panelRoot, panelAttempt, notify]);
-
-  useLayoutEffect(() => {
-    packVisibility.current = needsPackLibrary ? 'learn' : 'hidden';
-  }, [needsPackLibrary]);
-
-  useLayoutEffect(() => {
-    learningPanel.current = (settings.learningLens || packLibrary?.selected !== 'c')
-      && diagnosticPackIds.some((id) => id === packLibrary?.selected) && panelMode === 'learn'
-      && panelContent !== null && panelContent.key === panelKey && 'module' in panelContent;
-    if (!settings.learningLens) {
-      setRunReport((current) => current?.feedback?.language === 'c' ? { ...current, feedback: undefined } : current);
-      setLensSelection(undefined);
-    }
-  }, [packLibrary?.selected, panelMode, panelContent, panelKey, settings.learningLens]);
-
-  useEffect(() => {
-    if (!needsPackLibrary) {
-      setPackLibrary(null);
-      setPackLoadError(undefined);
-      return;
-    }
-    let current = true;
-    setPackLoadError(undefined);
-    void bridge.learningPacks.getLibrary(true).then((library) => {
-      if (current) applyPackLibrary(library);
-    }, (reason: unknown) => {
-      if (current) setPackLoadError(errorMessage(reason));
-    });
-    return () => { current = false; };
-  }, [needsPackLibrary, packAttempt, applyPackLibrary]);
 
   const applySettings = useCallback((changes: Partial<Settings>) => {
     const next = { ...settingsRef.current, ...changes };
@@ -854,20 +790,17 @@ export function App() {
     }
   }
   const selectWorkspace = (next: WorkspaceMode) => {
-    if (next !== mode && (projectDraft.current || practiceDraft.current)) {
+    if (next !== mode && projectDraft.current) {
       notify('Save or close the current draft before switching workspaces.');
       return;
     }
     closeSourceControl();
-    if (next !== 'practice') setPracticeExercise(undefined);
     setMode(next);
-    setLensSelection(undefined);
     setAuxiliaryVisible(true);
     enterWorkspace();
   };
   const showWelcome = () => {
     closeSourceControl();
-    setLensSelection(undefined);
     setScreen('welcome');
   };
   const toggleExplorer = () => {
@@ -964,11 +897,7 @@ export function App() {
   }
   const chooseStarter = () => setDialog({ kind: 'new-starter' });
   const newFile = () => {
-    if (screen === 'editor' && mode === 'learn') {
-      const language = starterLanguages.find(({ id }) => id === selectedLearningLanguage.current);
-      if (language) createDraft(language);
-      else chooseStarter();
-    } else createDraft(starterLanguages[0]);
+    createDraft(starterLanguages[0]);
   };
   const insertStarter = () => {
     if (!active || !starterTarget
@@ -1135,13 +1064,6 @@ export function App() {
     void navigateSource({ tabId, path, line, column });
   }
 
-  function explainProblem(index: number) {
-    const diagnostic = problemRows[index]?.lesson;
-    if (!diagnostic) return;
-    setSelectedProblem(index);
-    setAuxiliaryVisible(true);
-    setLensSelection({ diagnostic, request: ++lensRequest.current });
-  }
   const openRecent = (entry: RecentEntry) => void openNative(() => bridge.openRecent(entry.path));
   const exportLocalProfile = async () => {
     if (nativeDialogOpen.current) return null;
@@ -1347,7 +1269,7 @@ export function App() {
       // request, then preserve the editor's existing unsaved-file workflow.
       setDialog(null);
       void bridge.explanations.cancel().then(() => {
-        if (practiceDraft.current || projectDraft.current) setDialog({ kind: 'close-workspace-draft' });
+        if (projectDraft.current) setDialog({ kind: 'close-workspace-draft' });
         else requestCloseFiles();
       }, reason => { notify(errorMessage(reason), true); void bridge.confirmWindowClose(false); });
       return;
@@ -1356,7 +1278,7 @@ export function App() {
       void bridge.confirmWindowClose(false);
       return;
     }
-    if (practiceDraft.current || projectDraft.current) {
+    if (projectDraft.current) {
       setDialog({ kind: 'close-workspace-draft' });
       return;
     }
@@ -1498,17 +1420,15 @@ export function App() {
       try {
         const expectedRevision = selected && save ? documents.savedRevision(tab.id) : undefined;
         const streamed = new Promise<void>((resolve) => { request.complete = resolve; });
-        const launch = bridge.runConsole.start(request.id, tab.path, learningPanel.current, expectedRevision);
+        const launch = bridge.runConsole.start(request.id, tab.path, false, expectedRevision);
         if (consoleSize.current) void bridge.runConsole.resize(request.id, ...consoleSize.current).catch(() => {});
-        const [{ learning, problems, sourceRevision, ...result }] = await Promise.all([launch, streamed]);
+        const [{ problems, sourceRevision, ...result }] = await Promise.all([launch, streamed]);
         if (result.sourceChanged && selected) documents.markConflict(tab.id, tab.path);
-        const learned = learningPanel.current ? learning : undefined;
-        setRunReport(problems?.length || learned ? {
+        setRunReport(problems?.length ? {
           tabId: tab.id, path: tab.path, name: tab.name, epoch: 'epoch' in tab ? tab.epoch : undefined,
-          revision: sourceRevision, problems: problems ?? [], feedback: learned,
+          revision: sourceRevision, problems: problems ?? [],
         } : null);
         setSelectedProblem(undefined);
-        setLensSelection(undefined);
         runConsole.finish(result);
       } catch (reason) {
         runConsole.fail(errorMessage(reason));
@@ -1754,7 +1674,7 @@ export function App() {
           requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.debug-repl input')?.focus());
           break;
         // Preserve existing customized shortcut IDs while retiring the Marketplace experience.
-        case 'toggle-marketplace': setDialog({ kind: 'learning-content' }); break;
+        case 'toggle-marketplace': break;
         case 'toggle-output': if (screen === 'editor') toggleBottom(); break;
         case 'toggle-terminal':
           if (screen === 'editor' && settingsRef.current.showOutput && bottomTab === 'terminal') toggleBottom();
@@ -1766,15 +1686,11 @@ export function App() {
           else if (debugVisible) closeDebug();
           else if (mode !== 'free' && screen === 'editor') toggleAuxiliary();
           break;
+        case 'toggle-chat': setChatOpen((open) => !open); break;
         case 'settings': setDialog({ kind: 'settings' }); break;
       }
     };
   });
-
-  const learningPacks = {
-    packs: bridge.learningPacks, library: packLibrary, loadError: packLoadError,
-    onLibraryChange: applyPackLibrary, onRetry: () => setPackAttempt((attempt) => attempt + 1),
-  };
 
   function renderSourceControl() {
     if (!sourceControlVisible) return undefined;
@@ -1835,21 +1751,9 @@ export function App() {
     }
     const module = panelContent.module;
     switch (module.mode) {
-      case 'learn': return <module.Component canAskTutor={settings.resourceProfile === 'full'} lessonSelection={tutorLesson}
-        onTutor={({ packId, lessonId, diagnostic }) => void openExplanation({ purpose: 'tutor', action: diagnostic ? 'debug' : lessonId ? 'concept' : 'hint',
-          question: diagnostic ? 'Help me investigate this diagnostic without writing the solution.' : 'Help me understand this concept and reason about my own code.',
-          ...(packId && lessonId ? { lesson: { packId, lessonId } } : {}), ...(diagnostic ? { diagnostic } : {}) })} {...learningPacks} bridge={bridge.learning} includeCatalog={true}
-        practice={bridge.practice} onPrepareRun={(path) => saveMany(documents.affected(path))} onStopRun={stop}
-        onManageContent={() => setDialog({ kind: 'learning-content' })} onPractice={() => selectWorkspace('practice')}
-        feedback={runReport?.tabId === activeId || lensSelection ? feedback : undefined} onClose={closeAuxiliary}
-        lensEnabled={settings.learningLens} sourceCurrent={sourceCurrent} lensSelection={feedback ? lensSelection : undefined}
-        canRevealDiagnostic={(diagnostic) => problemRows.some(({ problem, canReveal }) => canReveal && problem.raw === diagnostic.raw)}
-        onRevealDiagnostic={(diagnostic) => revealProblem(problemRows.findIndex(({ problem, canReveal }) => canReveal && problem.raw === diagnostic.raw))}
-        onExercise={({ entry, problemId }, stayInLearn) => {
-          setPracticeExercise(problemId);
-          if (!stayInLearn) selectWorkspace('practice');
-          openEntry(entry);
-        }}/>;
+      case 'learn': return <module.Component bridge={bridge.learn} chat={bridge.chat} onClose={() => setAuxiliaryVisible(false)}
+        onConfigureProvider={() => setDialog({ kind: 'settings' })}
+        settings={settings} activeTheme={displayTheme} accentColor={appearance.accentColor}/>;
       case 'projects': return <module.Component onExplain={(action: ExplanationAction, project: NonNullable<ExplanationRequest['project']>) => void openExplanation({ purpose: 'project-lens', action, project,
         question: action === 'health' ? 'Identify evidence-based potential issues and suggestions. Clearly state uncertainty; do not claim a verified vulnerability or score.'
           : action === 'teach-project' ? 'Give a beginner reading path with validated citations and concept-checking questions.'
@@ -1862,11 +1766,6 @@ export function App() {
           else openWorkbenchEntry(entry);
         }}
         beforeRun={() => saveMany(root ? documents.affected(root.path) : [])} onDirtyChange={markProjectDraft}/>;
-      case 'practice': return <module.Component bridge={bridge.practice} onOpenEntry={openEntry}
-        onLearn={() => selectWorkspace('learn')}
-        initialProblem={practiceExercise}
-        onPrepareRun={(path) => saveMany(documents.affected(path))}
-        onClose={closeAuxiliary} onDirtyChange={markPracticeDraft}/>;
     }
   }
 
@@ -1974,6 +1873,12 @@ export function App() {
   const selectedDebugFrame = debugState.frames.find((frame) => frame.selected) ?? debugState.frames[0];
   const debugStopped = debugState.phase === 'paused' && selectedDebugFrame?.path && selectedDebugFrame.line
     ? { path: selectedDebugFrame.path, line: selectedDebugFrame.line } : undefined;
+  const availableChatContext = (): { kind: 'selection'; label: string; text: string; language: string }[] => {
+    const selection = editor.current?.selectedText();
+    if (selection && active) return [{ kind: 'selection', label: `${active.name} (selection)`, text: selection, language: fileLanguage(active.name).id }];
+    return [];
+  };
+
   return (
     <div className="app-shell" style={appearance.style} data-theme={appearance.kind} data-theme-id={displayTheme?.id}
       data-resource-profile={settings.resourceProfile} data-platform={bridge.platform}>
@@ -2025,6 +1930,8 @@ export function App() {
               disabled={resumingSession} onClick={() => void resumeSession()}><Icon name="code" size={15}/> {resumingSession ? 'Resuming…' : 'Resume Session'}</button>}
           <button className="icon-button" title={hint('command-palette', 'Command Palette')} aria-label="Command Palette" data-testid="command-palette"
             onClick={() => setDialog({ kind: 'commands' })}><Icon name="keyboard" size={17}/></button>
+          <button className="icon-button" title="Ion Chat" aria-label="Ion Chat" data-testid="toggle-chat" aria-pressed={chatOpen}
+            onClick={() => setChatOpen((open) => !open)}><Icon name="bolt" size={17}/></button>
           <button className="icon-button" title={hint('settings', 'Preferences')} aria-label="Preferences" data-testid="settings"
             onClick={() => setDialog({ kind: 'settings' })}><Icon name="settings" size={17}/></button>
         </div>
@@ -2053,7 +1960,7 @@ export function App() {
           debugEnabled={Boolean(debugModule)} debugBreakpoints={debugBreakpoints} debugStopped={debugStopped}
           onToggleBreakpoint={toggleBreakpoint}
           problemRows={problemRows} problemFile={runReport?.name} problemsStale={Boolean(problemRows.length) && !sourceCurrent}
-          selectedProblem={selectedProblem} problemMarkers={problemMarkers} onRevealProblem={revealProblem} onExplainProblem={explainProblem}
+          selectedProblem={selectedProblem} problemMarkers={problemMarkers} onRevealProblem={revealProblem}
           onNavigateSource={(path, line, column) => { void navigateSource({ path, line, column }); }}
           navigation={navigationState} onHistory={walkHistory}
           onBottomTab={selectBottomTab} onToggleBottom={toggleBottom}
@@ -2206,7 +2113,6 @@ export function App() {
         }} onClose={() => setDialog(null)}/>}
       {dialog?.kind === 'new-starter' && <StarterDialog onChoose={createDraft} onClose={() => setDialog(null)}/>}
       {dialog?.kind === 'settings' && <PreferencesDialog settings={settings} activeTheme={activeTheme}
-        onLearningContent={() => setDialog({ kind: 'learning-content' })}
         onChange={updateSettings} onUpdateLaunchChange={changeUpdateLaunch} preferencesReady={preferencesReady} updates={updates}
         onInstallUpdate={() => { setDialog(null); void updates.install().then((error) => { if (error) notify(error, true); }); }}
         onThemeChange={changeTheme} onThemePreview={setPreviewTheme} onThemeFavorite={changeThemeFavorite}
@@ -2218,11 +2124,6 @@ export function App() {
         <BackupDialog mode={dialog.mode} checkpoint={checkpointBackup} onClose={() => setDialog(null)}
           onApply={token => { setDialog(null); setRestoreRequest(token); }}/>
       </Suspense>}
-      {dialog?.kind === 'learning-content'  && <Modal title="Learning Content" className="preferences" onClose={() => setDialog(null)}>
-        <Suspense fallback={<p role="status">Opening learning content…</p>}>
-          <LearningContentSettings packs={bridge.learningPacks} onLibraryChange={applyPackLibrary}/>
-        </Suspense>
-      </Modal>}
       {dialog?.kind === 'recovery' && <ConfirmDialog title="Recover unsaved edits"
         message={`Ion found ${recoveryDrafts.length} unsaved ${recoveryDrafts.length === 1 ? 'draft' : 'drafts'}. Restore them as separate tabs to review and save.`}
         action="Restore Drafts" alternative="Discard Drafts" onConfirm={restoreDrafts} onAlternative={discardDrafts}
@@ -2262,6 +2163,12 @@ export function App() {
       {dialog?.kind === 'reload' && <ConfirmDialog title="Reload from disk"
         message={dialog.dirty ? `Reload ${dialog.name} from disk and discard your unsaved changes?` : `Reload ${dialog.name} from disk?`} action="Reload"
         onConfirm={async () => { if (await documents.reload(dialog.id)) setDialog(null); }} onClose={() => setDialog(null)}/>}
+      {chatOpen && <Suspense fallback={null}>
+        <div className="chat-drawer">
+          <ChatPanel bridge={bridge.chat} availableContext={availableChatContext}
+            onClose={() => setChatOpen(false)} onConfigureProvider={() => { setChatOpen(false); setDialog({ kind: 'settings' }); }}/>
+        </div>
+      </Suspense>}
     </div>
   );
 }

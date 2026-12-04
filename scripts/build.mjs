@@ -62,10 +62,6 @@ async function buildDesktop() {
   await bundle({
     entryPoints: {
       'main/index': 'src/main/index.ts',
-      'main/learning/index': 'src/main/learning/index.ts',
-      'main/learning/catalog-store': 'src/main/learning/catalog-store.ts',
-      'main/practice/index': 'src/main/practice/index.ts',
-      'main/practice/judge': 'src/main/practice/judge.ts',
       'main/projects/ipc': 'src/main/projects/ipc.ts',
       'main/project-lens/session': 'src/main/project-lens/session.ts',
       'main/explanations/session': 'src/main/explanations/session.ts',
@@ -100,18 +96,15 @@ async function buildDesktop() {
     plugins: [{
       name: 'optional-desktop-features',
       setup(build) {
-        build.onResolve({ filter: /^\.\/judge$/ }, ({ importer, kind }) => {
-          if (kind === 'dynamic-import' && basename(dirname(importer)) === 'practice') return { path: './judge.cjs', external: true }
-        })
         build.onResolve({ filter: /^\.\/(?:github|clone)$/ }, ({ path, importer, kind }) => {
           if (kind === 'dynamic-import' && basename(dirname(importer)) === 'source-control') return { path: path + '.cjs', external: true }
         })
-        build.onResolve({ filter: /^\.\/(learning(?:\/catalog-store)?|practice|projects\/ipc|project-lens\/session|explanations\/(?:session|context)|provider-vault|copilot\/(?:boundary|custom|runtime|service)|viewers|source-control|run-console|(?:terminal|java|format|debug|tasks|test-explorer)\/service|web-preview|profile-export|backup\/(?:service|transaction)|workspace-search|update-install|run-trust|notebooks\/kernel-service)$/ }, ({ path, kind }) => {
+        build.onResolve({ filter: /^\.\/(projects\/ipc|project-lens\/session|explanations\/(?:session|context)|provider-vault|copilot\/(?:boundary|custom|runtime|service)|viewers|source-control|run-console|(?:terminal|java|format|debug|tasks|test-explorer)\/service|web-preview|profile-export|backup\/(?:service|transaction)|workspace-search|update-install|run-trust|notebooks\/kernel-service)$/ }, ({ path, kind }) => {
           if (kind !== 'dynamic-import') return
           const singleFile = path.endsWith('/ipc') || path === './project-lens/session' || path.startsWith('./explanations/')
             || path.startsWith('./copilot/')
             || path === './provider-vault' || path === './web-preview' || path === './profile-export'
-            || path === './notebooks/kernel-service' || path === './learning/catalog-store'
+            || path === './notebooks/kernel-service'
             || path.startsWith('./backup/') || path === './workspace-search' || path === './update-install' || path === './run-trust' || path.endsWith('/service')
           return { path: path + (singleFile ? '.cjs' : '/index.cjs'), external: true }
         })
@@ -128,15 +121,11 @@ async function buildDesktop() {
     sourcemap: mode === 'dev' ? 'inline' : false,
     minify: mode !== 'dev',
   })
-  const { compileLearningCatalog } = require(resolve(output, 'main/learning/catalog-store.cjs'))
-  const { version } = JSON.parse(await readFile('package.json', 'utf8'))
   await Promise.all([
     buildPty(),
     buildFileMutations(resolve(output, 'native', targetPlatform === 'win32' ? 'ion-file-ops.exe' : 'ion-file-ops'), targetPlatform, targetArch),
     buildUpdater(resolve(output, 'native', targetPlatform === 'win32' ? 'ion-update.exe' : 'ion-update'), targetPlatform, targetArch),
     buildSearchTool(),
-    cp('src/main/learning/packs', resolve(output, 'main/learning-packs'), { recursive: true }),
-    compileLearningCatalog(resolve('src/main/learning/catalog'), resolve(output, 'main/learning-catalog'), version),
     cp('src/main/themes/palettes', resolve(output, 'main/themes'), { recursive: true }),
     ...[['csv-parse', 'LICENSE'], ['sax', 'LICENSE.md'], ['yauzl', 'LICENSE'], ['pend', 'LICENSE'], ['yazl', 'LICENSE'], ['buffer-crc32', 'LICENSE']]
       .map(([name, license]) => cp(resolve('node_modules', name, license), resolve(output, 'main/viewers/licenses', name + '.txt'))),

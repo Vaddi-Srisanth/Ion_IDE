@@ -1,7 +1,6 @@
 import { hasPendingRestore } from './backup/pending'
 import type { BackupScope, RestoreChoices } from '../shared/backup'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, net, protocol, session, shell, type IpcMainInvokeEvent } from 'electron'
-import { createHash } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -15,7 +14,6 @@ import type { FormatRequest, FormatResult } from '../shared/format-code'
 import { debugLimits, validDebugDocumentVersion, type DebugAction, type DebugSession, type DebugStartRequest } from '../shared/debug'
 import type { NotebookKernelStatus } from '../shared/notebook-kernel'
 import { runLanguage, type RunLanguage, type RunUpdate } from '../shared/run-console'
-import { diagnosticPackIds } from '../shared/learning-packs'
 import { entryName, fileText, isWithin, maxFileBytes, revision, workspaceRootLabel, WorkspaceFiles } from './files'
 import { fileMutations } from './file-mutations'
 import { readMarkdownImage, resolveMarkdownLink } from './markdown-assets'
@@ -141,8 +139,6 @@ let terminalFocused = false
 let ignoreTerminalAccelerators = false
 let webPreview: BrowserWindow | undefined
 let webPreviewOpening = false
-let practiceProgress: { controller: AbortController; job: Promise<import('../shared/practice').PracticeProgress> } | undefined
-let practiceRun: { controller: AbortController; job?: Promise<unknown>; panel: OptionalPanel | null } | null = null
 let resourceProfile = defaultSettings.resourceProfile
 let panel: OptionalPanel | null = null
 let projectPath: string | undefined
@@ -272,7 +268,7 @@ const projects = () => import('./projects/ipc').then(({ createProjectHandlers })
   files: () => files,
   runner,
   isCurrent: (target) => target === window,
-  isBusy: () => restoreClosing || activeRun !== null || practiceRun !== null || activeTask !== undefined || activeTestExplorer !== undefined,
+  isBusy: () => restoreClosing || activeRun !== null || activeTask !== undefined || activeTestExplorer !== undefined,
   isFull: () => resourceProfile === 'full',
 }))
 
@@ -337,7 +333,7 @@ function cancelTestExplorer() {
 
 async function performTestExplorer(target: BrowserWindow,
   operation: (service: TestExplorerService) => Promise<TestOperationResult>): Promise<TestOperationResult> {
-  if (activeTestExplorer || activeTask || runner.busy || practiceRun || activeRun || projectHandlers?.busy || formatJob) {
+  if (activeTestExplorer || activeTask || runner.busy || activeRun || projectHandlers?.busy || formatJob) {
     throw new Error('Stop the current program, task, test or formatter before using Test Explorer.')
   }
   const owner = { owner: target, cancelled: false }
@@ -406,29 +402,24 @@ async function useSourceControl<T>(target: BrowserWindow, root: unknown,
   }
 }
 
-let learningService: InstanceType<typeof import('./learning').LearningService> | undefined
-const learning = () => import('./learning').then(({ LearningService }) => learningService ??= new LearningService(
-  join(app.getPath('userData'), 'learning.json'), join(__dirname, 'learning-packs'),
-))
+type LearnServices = { client: InstanceType<typeof import('./learn/content-client').LearnContentClient>; progress: InstanceType<typeof import('./learn/progress-store').LearnProgressStore> }
+let learnServices: Promise<LearnServices> | undefined
+let learnRun: AbortController | null = null
+let learnRunConsent = false
 
-let packStore: InstanceType<typeof import('./learning/catalog-store').LearningPackStore> | undefined
-let learningSelectionGeneration = 0
-let learningLensEnabled: boolean = defaultSettings.learningLens
-const learningPacks = () => import('./learning/catalog-store').then(({ LearningPackStore }) => packStore ??= new LearningPackStore(
-  app.getPath('userData'), join(__dirname, 'learning-catalog'), app.getVersion(),
-))
-
-async function observesLearning(language: RunLanguage, generation: number, selection: number): Promise<boolean> {
-  if ((language === 'c' && !learningLensEnabled) || panel !== 'learn'
-    || generation !== panelGeneration || selection !== learningSelectionGeneration) return false
-  const selected = await learningPacks().then((store) => store.isSelected(language)).catch(() => false)
-  return selected && generation === panelGeneration && selection === learningSelectionGeneration
-}
-
-let practiceStore: InstanceType<typeof import('./practice').PracticeStore> | undefined
-const practice = () => import('./practice').then(({ PracticeStore }) => practiceStore ??= new PracticeStore(
-  join(app.getPath('userData'), 'practice'),
-))
+let chatManager: Promise<InstanceType<typeof import('./chat/session').ChatSessionManager>> | undefined
+const chat = () => chatManager ??= (async () => {
+  const [{ ChatSessionManager }, { streamChat }, vault] = await Promise.all([import('./chat/session'), import('./chat/provider'), providerVault()])
+  return new ChatSessionManager(join(app.getPath('userData'), 'chat'), (turns, onDelta, signal) => streamChat(vault, turns, onDelta, signal))
+})()
+const learn = () => learnServices ??= (async (): Promise<LearnServices> => {
+  const [{ LearnContentCache }, { LearnContentClient }, { LearnProgressStore }, { contentPublicKey }] = await Promise.all([
+    import('./learn/content-cache'), import('./learn/content-client'), import('./learn/progress-store'), import('./learn/content-key'),
+  ])
+  const key = contentPublicKey()
+  const cache = new LearnContentCache(join(app.getPath('userData'), 'learn-cache'), key)
+  return { client: new LearnContentClient(cache, key), progress: new LearnProgressStore(join(app.getPath('userData'), 'learn-progress.json')) }
+})()
 
 let projectLensService: Promise<ProjectLensSession> | undefined
 async function projectLens(target: BrowserWindow) {
@@ -444,10 +435,9 @@ interface ExplanationPaneLease {
   target: BrowserWindow
   scope: WorkspaceFiles
   root: string | null
-  panel: 'learn' | 'projects' | null
+  panel: 'projects' | null
   purpose: ExplanationPurpose
   generation: number
-  selection: number
 }
 let explanationPane: ExplanationPaneLease | undefined
 let explanationService: { target: BrowserWindow; pending: Promise<ExplanationSession>; instance?: ExplanationSession } | undefined
@@ -455,7 +445,7 @@ let explanationService: { target: BrowserWindow; pending: Promise<ExplanationSes
 function explanationBoundary(lease: ExplanationPaneLease): boolean {
   return lease.target === window && !lease.target.isDestroyed() && resourceProfile === 'full'
     && panel === lease.panel && panelGeneration === lease.generation && files === lease.scope
-    && files.rootPath === lease.root && learningSelectionGeneration === lease.selection
+    && files.rootPath === lease.root
 }
 function currentExplanationPane(lease: ExplanationPaneLease): boolean {
   return explanationPane === lease && explanationBoundary(lease)
@@ -475,15 +465,15 @@ function requireExplanationPane(target: BrowserWindow): ExplanationPaneLease {
   return lease
 }
 async function activateExplanationPane(target: BrowserWindow, requested?: unknown) {
-  const purpose = panel === 'learn' ? 'tutor' : panel === 'projects' ? 'project-lens'
+  const purpose = panel === 'projects' ? 'project-lens'
     : panel === null && (requested === 'ask' || requested === 'tutor') ? requested : null
   if (target !== window || resourceProfile !== 'full' || !purpose || (requested !== undefined && requested !== purpose)) {
     throw new Error('Open the matching optional online explanation in Full mode.')
   }
   if (!explanationPane || explanationPane.purpose !== purpose || !currentExplanationPane(explanationPane)) {
     cancelExplanations()
-    explanationPane = { target, scope: files, root: files.rootPath, panel: purpose === 'tutor' ? panel === 'learn' ? 'learn' : null
-      : purpose === 'project-lens' ? 'projects' : null, purpose, generation: panelGeneration, selection: learningSelectionGeneration }
+    explanationPane = { target, scope: files, root: files.rootPath,
+      panel: purpose === 'project-lens' ? 'projects' : null, purpose, generation: panelGeneration }
   }
   const lease = explanationPane!
   const vault = await providerVault()
@@ -516,14 +506,6 @@ async function explanations(target: BrowserWindow): Promise<ExplanationSession> 
             || request.purpose !== lease.purpose) throw new Error('Choose the current explanation context.')
           return prepareContext(request, signal, {
             scope: () => files, isCurrent: () => currentExplanationPane(lease),
-            lesson: async (pack, topic) => {
-              const store = await learningPacks()
-              const selected = await store.getLibrary(false)
-              if (!currentExplanationPane(lease) || selected.selected !== pack) throw new Error('Choose the currently selected lesson.')
-              const lesson = await learningLesson(target, pack, topic)
-              if (!currentExplanationPane(lease)) throw new Error('The lesson changed.')
-              return lesson
-            },
             lens: async root => (await projectLens(target)).lease(root),
           })
         },
@@ -540,38 +522,15 @@ async function explanations(target: BrowserWindow): Promise<ExplanationSession> 
 }
 
 
-async function withLearning<T>(operation: (service: NonNullable<typeof learningService>) => T | Promise<T>) {
-  const service = await learning()
-  try {
-    return await operation(service)
-  } finally {
-    if (panel !== 'learn') void service.release().catch(() => undefined)
-  }
-}
-
-async function learningLesson(target: BrowserWindow, id: unknown, topic: unknown) {
-  const generation = panelGeneration
-  if (target !== window || panel !== 'learn') throw new Error('Open the lesson in Learn first.')
-  const lesson = await (await learningPacks()).getLesson(id, topic)
-  if (target !== window || panel !== 'learn' || generation !== panelGeneration) throw new Error('The Learn panel changed.')
-  return lesson
-}
-
 function releasePanel() {
   cancelExplanations()
+  if (panel === 'learn') learnRun?.abort()
   if (panel === 'projects') void projectLensService?.then(service => service.close(), () => undefined)
-  if (practiceRun?.panel === panel) practiceRun.controller.abort()
-  if (panel === 'learn') void learningService?.release().catch(() => undefined)
   if (panel === 'projects') projectHandlers?.close()
-  if (panel === 'practice') {
-    practiceProgress?.controller.abort()
-    practiceRun?.controller.abort()
-    practiceStore?.release()
-  }
 }
 
 async function setOptionalPanel(target: BrowserWindow, mode: unknown, root: unknown) {
-  if (mode !== null && mode !== 'learn' && mode !== 'projects' && mode !== 'practice') {
+  if (mode !== null && mode !== 'learn' && mode !== 'projects') {
     throw new Error('Unknown workspace panel.')
   }
   if (root !== undefined && (mode !== 'projects' || typeof root !== 'string')) {
@@ -885,7 +844,6 @@ function createWindow(): BrowserWindow {
     const explanationCleanup = explanationService?.target === target
       ? explanationService.pending.then(service => service.drain()) : undefined
     if (panel !== 'projects') projectHandlers?.close()
-    if (panel !== 'practice') practiceRun?.controller.abort()
     panel = null
     projectPath = undefined
     panelGeneration++
@@ -901,7 +859,7 @@ function createWindow(): BrowserWindow {
     // recovery publication. Wait for every owner before choosing what follows.
     const cleanup = Promise.allSettled([runner.drain(), fileCleanup, drainAcceptedRequests().then(drainProfileWrites), previewCleanup, kernelCleanup, terminalCleanup, stopLanguageTools(), stopDebugTools(), stopCopilotSession(),
       closeSourceControl(), projectHandlers?.stopSuite(), interactive?.job,
-      practiceRun?.job?.catch(() => undefined), tasks?.then(service => service.close()), tests?.then(service => service.close()), formatting?.done,
+      tasks?.then(service => service.close()), tests?.then(service => service.close()), formatting?.done,
       updatePreparation?.catch(() => undefined), runTrust?.then((store) => store.drain()), explanationCleanup, pendingRestore ? undefined : closingBackup?.then(s => s.cancel())])
     void cleanup.then(async (results) => {
       await drainProfileWrites()
@@ -1041,7 +999,7 @@ function startInteractive(target: BrowserWindow, id: string, value: unknown, lea
     trace?.('request', 'rejected-before-engine', 'revision')
     return Promise.resolve(rejectedRun('Invalid source revision.'))
   }
-  if (runner.busy || practiceRun || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy) {
+  if (runner.busy || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy) {
     trace?.('request', 'rejected-before-engine', 'busy')
     return Promise.resolve(rejectedRun('A program or test is already running.'))
   }
@@ -1056,7 +1014,7 @@ function startInteractive(target: BrowserWindow, id: string, value: unknown, lea
   return record.job
 }
 
-async function runInteractive(record: ActiveRun, value: unknown, learn: boolean, expectedRevision?: string): Promise<RunResult> {
+async function runInteractive(record: ActiveRun, value: unknown, _learn: boolean, expectedRevision?: string): Promise<RunResult> {
   const { owner: target, id, controller: { signal } } = record
   // Reuse the request's original clock and correlation ID through execution.
   const trace = record.trace
@@ -1138,12 +1096,6 @@ async function runInteractive(record: ActiveRun, value: unknown, learn: boolean,
     if (signal.aborted) return cancelledRun()
     if (denied) return rejectedRun(denied)
     if (!await stillCurrent()) return rejectedRun('The source or workspace changed before the run.')
-    const generation = panelGeneration
-    const selection = learningSelectionGeneration
-    if (!nativeProject && learn && await observesLearning(plan.language, generation, selection)) {
-      const source = await scope.read(path).catch(() => undefined)
-      if (source?.revision === token) sourceHash = createHash('sha256').update(source.text).digest('hex')
-    }
     const engine = interactiveRunner ??= new module.InteractiveRunner(ptyHelper())
     record.engine = engine
     const job = engine.run(plan, emit, signal, stillCurrent, trace)
@@ -1151,23 +1103,9 @@ async function runInteractive(record: ActiveRun, value: unknown, learn: boolean,
     const result = await job
     trace?.('engine-result', 'received', result.status)
     const hasCompilerReport = Boolean(result.compileOutput || result.status === 'compile-error')
-    const current = (sourceHash || hasCompilerReport) && await stillCurrent()
-    if (sourceHash && current && await observesLearning(plan.language, generation, selection)) {
-      try {
-        const service = await learning()
-        if (generation === panelGeneration && selection === learningSelectionGeneration) {
-          result.learning = await service.observe({
-            path, sourceHash, language: plan.language, result: { ...result, programOutput: runtimeExcerpt },
-            readSource: async () => {
-              const source = await scope.read(path).catch(() => undefined)
-              return source?.revision === token ? source.text : undefined
-            },
-          })
-        }
-      } catch { /* Compiler output remains available if learning storage fails. */ }
-    }
-    const problems = hasCompilerReport ? result.learning?.diagnostics.filter(({ phase }) => phase === 'compile')
-      ?? (await import('./learning')).compilerProblems(result, plan.language) : undefined
+    const current = hasCompilerReport && await stillCurrent()
+    const problems = hasCompilerReport
+      ? (await import('./run-console/compiler-diagnostics')).compilerProblems(result, plan.language) : undefined
     trace?.('request', 'result', result.status)
     return { ...result, compileOutput: '', problems, sourceRevision: current ? token : undefined }
   } catch (error) {
@@ -1179,43 +1117,6 @@ async function runInteractive(record: ActiveRun, value: unknown, learn: boolean,
     trace?.('scratch-cleanup', 'end')
     if (onAbort) signal.removeEventListener('abort', onAbort)
     trace?.('request', 'end')
-  }
-}
-
-async function runPracticeSamples(
-  target: BrowserWindow, value: string, inputs: readonly string[], expectedRevision: string, signal: AbortSignal, expectedHash?: string,
-): Promise<RunResult[]> {
-  if (signal.aborted) return [cancelledRun()]
-  try {
-    const scope = files
-    const { path, stats } = await scope.inspect(value, 'file')
-    const language = runLanguage(path)
-    if (!language) return [rejectedRun('Open a saved C, C++, Java, Python, or JavaScript file to run samples.')]
-    if (stats.size > BigInt(maxFileBytes)) return [rejectedRun('The source exceeds the 2 MiB file limit.')]
-    if (target !== window) return [rejectedRun('The window closed before the run could start.')]
-    const sourceRevision = revision(stats)
-    if (sourceRevision !== expectedRevision) return [rejectedRun('The source changed during the sample run.')]
-    const denied = await approveRunSource(target, scope, path, sourceRevision, undefined, signal)
-    if (signal.aborted) return [cancelledRun()]
-    if (denied) return [rejectedRun(denied)]
-    const source = await scope.read(path)
-    if (source.revision !== sourceRevision || expectedHash && source.contentHash !== expectedHash) {
-      return [rejectedRun('The source changed before execution.')]
-    }
-    const stillCurrent = async () => {
-      if (signal.aborted || target !== window || target.isDestroyed()) return false
-      if (expectedHash) {
-        const current = await scope.read(path).catch(() => undefined)
-        return current?.revision === sourceRevision && current?.contentHash === expectedHash
-      }
-      const current = await scope.inspect(path, 'file').catch(() => undefined)
-      return current !== undefined && revision(current.stats) === sourceRevision
-    }
-    if (language === 'c' && !expectedHash) return await runner.runSamples(path, inputs, stillCurrent, signal, source.text)
-    const { runPracticeBatch } = await import('./run-console')
-    return await runPracticeBatch(path, source.text, inputs, stillCurrent, signal)
-  } catch (error) {
-    return [signal.aborted ? cancelledRun() : rejectedRun(error instanceof Error ? error.message : 'Unable to start the run.')]
   }
 }
 
@@ -1234,11 +1135,11 @@ function backup(target: BrowserWindow) {
 }
 async function drainProfileWrites() {
   await Promise.all([preferences.drain(), recovery.drain(), editorSession.drain(), themeStore.drain(),
-    learningService?.drain(), packStore?.drain(), practiceStore?.drain(), projectHandlers?.drain(), testExplorerService?.then(service => service.drain())])
+    projectHandlers?.drain(), testExplorerService?.then(service => service.drain())])
 }
 async function requireStoppedTools() {
   const debugging = await debugService?.then(service => service.status(), () => null)
-  if (runner.busy || practiceRun || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy || formatJob || updatePreparation || pendingUpdate
+  if (runner.busy || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy || formatJob || updatePreparation || pendingUpdate
     || debugging || await terminalService?.then(s => s.hasSessions) || await notebookKernels?.then(s => s.hasSessions)) {
     throw new Error('Stop running programs, tests, debugger sessions, notebook kernels and terminal sessions before restoring. Your work is unchanged.')
   }
@@ -1268,7 +1169,7 @@ async function startDebugSession(target: BrowserWindow, value: unknown): Promise
       throw new Error('Invalid debug breakpoint.')
     }
   }
-  if (runner.busy || practiceRun || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy) {
+  if (runner.busy || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy) {
     throw new Error('Stop the current program or test before starting the debugger.')
   }
   if (await debugService?.then(service => service.status(), () => null)) throw new Error('A debugger session is already active.')
@@ -1559,8 +1460,6 @@ function registerIpc(): void {
     const changesSharing = patch && typeof patch === 'object'
       && (Object.hasOwn(patch, 'copilotProvider') || Object.hasOwn(patch, 'aiMultiFileContext'))
     const [result] = await Promise.all([preferences.updateSettings(patch), changesSharing ? stopCopilotSession() : undefined])
-    if (learningLensEnabled !== result.learningLens) learningSelectionGeneration++
-    learningLensEnabled = result.learningLens
     openFullScreen = result.openFullScreen
     smartLanguages = result.smartLanguages
     for (const status of languageServices.statuses()) {
@@ -2458,7 +2357,7 @@ function registerIpc(): void {
   handle('tasks-discover', async (target, root) => (await taskRunner(target)).discover(root))
   handle('tasks-run', async (target, root, taskId, expectedRevision, runId) => {
     if (typeof runId !== 'string' || !/^[0-9a-f-]{36}$/i.test(runId)) throw new Error('Invalid task run request.')
-    if (activeTask || activeTestExplorer || runner.busy || practiceRun || activeRun || projectHandlers?.busy || formatJob
+    if (activeTask || activeTestExplorer || runner.busy || activeRun || projectHandlers?.busy || formatJob
       || await debugService?.then(service => service.status(), () => null)) {
       throw new Error('Stop the current program, test, formatter or debugger before running a task.')
     }
@@ -2563,99 +2462,52 @@ function registerIpc(): void {
       webPreviewOpening = false
     }
   })
-  handle('learning-topics', () => withLearning((service) => service.getTopics()))
-  handle('learning-concept', (_target, id) => withLearning((service) => service.getConcept(id)))
-  handle('learning-history', () => withLearning((service) => service.getHistory()))
-  handle('learning-clear', () => withLearning((service) => service.clearHistory()))
-  handle('learning-topic', (_target, id, action) => withLearning((service) => service.recordTopic(id, action)))
-  handle('learning-lesson-activity', async (target, id, topic) => {
-    await learningLesson(target, id, topic)
-    return withLearning(service => service.getLearningActivity(id, topic))
-  })
-  handle('learning-lesson-record', async (target, id, topic, action) => {
-    const lesson = await learningLesson(target, id, topic)
-    if (action === 'hint-revealed' && !lesson.hints?.length) throw new Error('This lesson has no graduated hints.')
-    return withLearning(service => service.recordLearningActivity(id, topic, action))
-  })
-  handle('learning-task-evidence', async (target, id, topic) => {
-    await learningLesson(target, id, topic)
-    if (!diagnosticPackIds.some(pack => pack === id)) return { problemId: null, attemptCount: 0, manualStatus: null, samples: null }
-    return (await practice()).learningTaskEvidence(id, topic)
-  })
-
-  handle('learning-packs-library', async (_target, includeCatalog) => (await learningPacks()).getLibrary(includeCatalog !== false))
-  handle('learning-packs-install', async (_target, id) => (await learningPacks()).install(id))
-  handle('learning-packs-remove', async (_target, id) => {
-    cancelExplanations()
-    const library = await (await learningPacks()).remove(id)
-    if (diagnosticPackIds.some((pack) => pack === id)) learningSelectionGeneration++
-    return library
-  })
-  handle('learning-packs-select', async (_target, id, includeCatalog) => {
-    cancelExplanations()
-    const library = await (await learningPacks()).select(id, includeCatalog !== false)
-    learningSelectionGeneration++
-    return library
-  })
-  handle('learning-packs-topics', async (_target, id) => (await learningPacks()).getTopics(id))
-  handle('learning-packs-lesson', async (_target, id, topic) => (await learningPacks()).getLesson(id, topic))
-  handle('learning-packs-details', async (_target, id) => (await learningPacks()).getDetails(id))
-  let packImportPending = false
-  handle('learning-packs-import-preview', async (target) => {
-    if (packImportPending) throw new Error('A learning pack import is already open.')
-    packImportPending = true
-    try {
-      const selection = await dialog.showOpenDialog(target, {
-        title: 'Import Learning Pack', properties: ['openFile'], filters: [{ name: 'Ion Learning Pack', extensions: ['json'] }],
+  handle('learn-catalog', async () => (await (await learn()).client.refresh()).catalog)
+  handle('learn-course', async (_target, id) => (await learn()).client.course(String(id)))
+  handle('learn-asset', async (_target, path) => (await learn()).client.asset(String(path)))
+  handle('learn-progress', async () => (await learn()).progress.get())
+  handle('learn-record-concept', async (_target, id, completed) => (await learn()).progress.recordConcept(String(id), completed === true))
+  handle('learn-record-exercise', async (_target, id, outcome) => (await learn()).progress.recordExercise(String(id), outcome === 'passed' ? 'passed' : 'attempted'))
+  handle('learn-record-assessment', async (_target, id, score, total) => (await learn()).progress.recordAssessment(String(id), Number(score) || 0, Number(total) || 0))
+  handle('learn-bookmark', async (_target, id) => (await learn()).progress.toggleBookmark(String(id)))
+  handle('learn-run-exercise', async (target, exerciseId, language, source, samples) => {
+    if (target !== window) throw new Error('The Learn window changed.')
+    const solutionName: Partial<Record<RunLanguage, string>> = { c: 'solution.c', cpp: 'solution.cpp', java: 'Main.java', python: 'solution.py', javascript: 'solution.js' }
+    const filename = typeof language === 'string' ? solutionName[language as RunLanguage] : undefined
+    if (!filename || typeof source !== 'string' || source.length > maxFileBytes) throw new Error('This exercise needs a C, C++, Java, Python, or JavaScript solution.')
+    if (!Array.isArray(samples) || samples.length < 1 || samples.length > 32) throw new Error('Invalid exercise run request.')
+    const cases = samples.map((sample) => {
+      const value = sample as Record<string, unknown>
+      if (typeof value?.id !== 'string' || typeof value?.input !== 'string' || typeof value?.expectedOutput !== 'string') throw new Error('Invalid exercise sample.')
+      return { id: value.id, label: typeof value.label === 'string' ? value.label : value.id, input: value.input, expectedOutput: value.expectedOutput, hidden: value.hidden === true }
+    })
+    if (runner.busy || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy || learnRun) throw new Error('A program, task or test is already running.')
+    if (!learnRunConsent) {
+      const answer = await dialog.showMessageBox(target, {
+        type: 'question', buttons: ['Cancel', 'Run exercises'], cancelId: 0, defaultId: 1,
+        message: 'Run Ion Learn exercises on this computer?',
+        detail: 'Ion compiles and runs the code you write for Learn exercises in an isolated temporary folder, using your account’s permissions, to check it against the lesson’s sample cases. This applies only to code you run here.',
       })
-      if (target !== window || selection.canceled || !selection.filePaths[0]) return null
-      const store = await learningPacks()
-      if (target !== window) return null
-      return await store.previewFile(selection.filePaths[0])
-    } finally {
-      packImportPending = false
+      if (answer.response !== 1 || target !== window) throw new Error('Exercise runs were not approved.')
+      learnRunConsent = true
     }
-  })
-  handle('learning-packs-import-confirm', async (_target, token) => (await learningPacks()).confirmImport(token))
-  handle('learning-packs-import-discard', async (_target, token) => (await learningPacks()).discardImport(token))
-  let packExportPending = false
-  handle('learning-packs-export', async (target, id) => {
-    if (packExportPending) throw new Error('A learning pack export is already open.')
-    packExportPending = true
+    const controller = new AbortController()
+    learnRun = controller
     try {
-      const store = await learningPacks()
-      const { pack } = await store.getDetails(id)
-      if (target !== window) return false
-      const selection = await dialog.showSaveDialog(target, {
-        title: 'Export Learning Pack', defaultPath: pack.id + '.json', filters: [{ name: 'Ion Learning Pack', extensions: ['json'] }],
-      })
-      if (target !== window || selection.canceled || !selection.filePath) return false
-      const folder = await realpath(dirname(selection.filePath))
-      if (isWithin(await realpath(app.getPath('userData')), folder)) throw new Error('Export learning packs outside the active Ion profile.')
-      await store.exportFile(pack.id, join(folder, basename(selection.filePath)))
-      return true
-    } finally {
-      packExportPending = false
-    }
+      const stillCurrent = async () => !controller.signal.aborted && target === window && !target.isDestroyed()
+      const { runSampleBatch } = await import('./run-console')
+      const { runLearnExercise } = await import('./learn/exercise-run')
+      return await runLearnExercise(runSampleBatch, String(exerciseId), '/' + filename, source, cases, stillCurrent, controller.signal)
+    } finally { if (learnRun === controller) learnRun = null }
   })
-  handle('learning-packs-exercise', async (target, id, topic) => {
-    const language = diagnosticPackIds.find((item) => item === id)
-    if (!language || panel !== 'learn') throw new Error('Open a runnable lesson in Learn to start this exercise.')
-    const lesson = await (await learningPacks()).getLesson(id, topic)
-    if (!lesson.exercise) throw new Error('This lesson does not have a Practice exercise.')
-    if (target !== window || panel !== 'learn') throw new Error('The Learn panel closed.')
-    const library = await practice()
-    const started = await library.startLearningExercise(language, lesson.id, language, {
-      title: lesson.title, topic: lesson.section,
-      difficulty: lesson.difficulty === 'advanced' ? 'Hard' : lesson.difficulty === 'intermediate' ? 'Medium' : 'Easy',
-      statement: [lesson.practice, 'Expected behavior', lesson.exercise.expected, 'Completion', lesson.exercise.completion].join('\n\n'),
-      samples: (lesson.exercise.samples ?? []).map((sample, index) => ({ ...sample, label: 'Sample ' + (index + 1) })),
-    }, lesson.starter)
-    if (target !== window) throw new Error('The Learn window closed.')
-    const path = await library.openAttempt(started.problem.id, started.attempt.id)
-    return { problemId: started.problem.id, entry: await files.grant(path, 'file', true) }
-  })
-
+  handle('chat-provider-status', async () => (await import('./chat/provider')).chatProviderStatus(await providerVault()))
+  handle('chat-list', async () => (await chat()).list())
+  handle('chat-open', async (_target, id) => (await chat()).open(String(id)))
+  handle('chat-start', async () => (await chat()).start())
+  handle('chat-rename', async (_target, id, title) => (await chat()).rename(String(id), String(title)))
+  handle('chat-remove', async (_target, id) => (await chat()).remove(String(id)))
+  handle('chat-cancel', async (_target, id) => (await chat()).cancel(String(id)))
+  handle('chat-send', async (target, request) => (await chat()).send(request, (event) => { if (target === window && !target.isDestroyed()) target.webContents.send('ion:chat-stream', event); }))
   handle('projects-open', async (target, root) => (await activeProjects(target)).open(target, root))
   handle('projects-save', async (target, root, spec, token) => (await activeProjects(target)).save(target, root, spec, token))
   handle('projects-approve', async (target, root, id, token) => (await activeProjects(target)).approve(target, root, id, token))
@@ -2710,67 +2562,10 @@ function registerIpc(): void {
     if (target === window) return projectLensService?.then(service => service.cancel(), () => undefined)
   })
 
-  handle('practice-progress', (target) => {
-    if (target !== window || panel !== 'practice') throw new Error('Open Practice to view progress.')
-    const previous = practiceProgress
-    if (previous && !previous.controller.signal.aborted) return previous.job
-    const controller = new AbortController()
-    const job = (async () => {
-      if (previous) await previous.job.catch(() => {})
-      controller.signal.throwIfAborted()
-      const summary = await (await practice()).progress(controller.signal)
-      controller.signal.throwIfAborted()
-      return summary
-    })().finally(() => { if (practiceProgress?.controller === controller) practiceProgress = undefined })
-    practiceProgress = { controller, job }
-    return job
-  })
-  handle('practice-cancel-progress', (target) => { if (target === window) practiceProgress?.controller.abort() })
-  handle('practice-browse', async (_target, filters) => (await practice()).browse(filters))
-  handle('practice-challenge', async (_target, id) => (await practice()).getChallenge(id))
-  handle('practice-start', async (target, challengeId, language) => {
-    const library = await practice()
-    const started = await library.start(challengeId, language)
-    const path = await library.openAttempt(started.problem.id, started.attempt.id)
-    if (target !== window) throw new Error('The practice window has closed.')
-    return { ...started, entry: await files.grant(path, 'file', true) }
-  })
-  handle('practice-list', async () => (await practice()).list())
-  handle('practice-get', async (_target, id) => (await practice()).get(id))
-  handle('practice-save', async (_target, draft) => (await practice()).save(draft))
-  handle('practice-create-attempt', async (_target, id, label) => (await practice()).createAttempt(id, label))
-  handle('practice-open-attempt', async (target, id, attempt) => {
-    const path = await (await practice()).openAttempt(id, attempt)
-    if (target !== window) throw new Error('The practice window has closed.')
-    return files.grant(path, 'file', true)
-  })
-  function judgePractice(target: BrowserWindow, id: unknown, attempt: unknown, submit: boolean) {
-    if (target !== window || (panel !== 'practice' && (submit || panel !== 'learn'))) {
-      throw new Error(submit ? 'Open Practice before submitting a solution.' : 'Open Learn or Practice before running samples.')
-    }
-    if (practiceRun || runner.busy || activeRun || activeTask || activeTestExplorer || projectHandlers?.busy) throw new Error('A program, task or test is already running.')
-    const generation = panelGeneration
-    const controller = new AbortController()
-    const execute = async (path: string, inputs: readonly string[], revision: string, expectedHash?: string) => {
-      if (controller.signal.aborted || target !== window || generation !== panelGeneration) return [cancelledRun()]
-      const entry = await files.grant(path, 'file', true)
-      if (controller.signal.aborted || target !== window || generation !== panelGeneration) return [cancelledRun()]
-      return runPracticeSamples(target, entry.path, inputs, revision, controller.signal, expectedHash)
-    }
-    const job = practice().then(library => submit
-      ? library.submit(id, attempt, execute, controller.signal) : library.runSamples(id, attempt, execute))
-    practiceRun = { controller, job, panel }
-    return job.finally(() => { practiceRun = null })
-  }
-  handle('practice-run-samples', (target, id, attempt) => judgePractice(target, id, attempt, false))
-  handle('practice-submit', (target, id, attempt) => judgePractice(target, id, attempt, true))
-  handle('practice-cancel-samples', (target) => {
-    if (target === window) practiceRun?.controller.abort()
-  })
   handle('stop-run', () => {
     projectHandlers?.stopAutomatic()
     void projectHandlers?.stopSuite()
-    practiceRun?.controller.abort()
+    learnRun?.abort()
     activeRun?.controller.abort()
     void taskService?.then(service => service.cancel())
     void cancelTestExplorer()
@@ -2867,6 +2662,11 @@ void app.whenReady().then(async () => {
       throw new Error('Ion stopped before opening your editor because restore repair could not finish. Quit Ion and keep both versions. Copy the entire profile before manual repair. Restore journals and original files are in .ion-restores; verified rollback archives are in .ion-backups. Profile: ' + app.getPath('userData') + '\n\n' + (error instanceof Error ? error.message : String(error)), { cause: error })
     }
   }
+  // 0.12.0 retires the offline Learn/Practice system. Archive any prior
+  // learning/practice data once before the new online Ion Learn starts.
+  await import('./learn/legacy-migration')
+    .then(({ archiveLegacyLearningData }) => archiveLegacyLearningData(app.getPath('userData')))
+    .catch(() => undefined)
   preferences = new PreferenceStore(join(app.getPath('userData'), 'preferences.json'))
   recovery = new RecoveryStore(join(app.getPath('userData'), 'recovery'))
   editorSession = new EditorSessionStore(join(app.getPath('userData'), 'editor-session.json'))
@@ -2877,7 +2677,6 @@ void app.whenReady().then(async () => {
   ])
   openFullScreen = startupPreferences?.settings.openFullScreen ?? defaultSettings.openFullScreen
   smartLanguages = startupPreferences?.settings.smartLanguages ?? defaultSettings.smartLanguages
-  learningLensEnabled = startupPreferences?.settings.learningLens ?? defaultSettings.learningLens
   registerIpc()
   installMenu(sendCommand, shortcutOverrides)
   openWindowsArguments(process.argv)

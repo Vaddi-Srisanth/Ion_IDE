@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Entry, QuickOpenResult, RecentEntry } from '../shared/contracts';
 import { Modal } from './Dialogs';
+import { FileIcon } from './file-icons';
 import { errorMessage, type Tab } from './documents';
 
 interface Item {
@@ -8,6 +9,7 @@ interface Item {
   label: string;
   detail?: string;
   shortcut?: string;
+  icon?: { name: string; isFolder: boolean };
   choose(): void;
 }
 
@@ -48,6 +50,7 @@ function Picker({ title, testId, query, items, empty, note, onQuery, onClose }: 
       {items.map((item, position) => <li key={item.id} id={listId + '-' + position} role="option"
         ref={position === selected ? option : undefined} aria-selected={position === selected} title={item.detail}
         onMouseDown={(event) => event.preventDefault()} onClick={item.choose}>
+        {item.icon && <FileIcon name={item.icon.name} isFolder={item.icon.isFolder} size={16}/>}
         <div><strong>{item.label}</strong>{item.detail && <small>{item.detail}</small>}</div>
         {item.shortcut && <kbd>{item.shortcut}</kbd>}
       </li>)}
@@ -113,16 +116,16 @@ export function QuickOpen({ root, tabs, recents, onSelect, onRecent, onOpen, onC
   };
   for (const tab of tabs) {
     if (matches(query, tab.name, tab.path ?? '')) {
-      append({ id: tab.path ?? 'tab:' + tab.id, label: tab.name, detail: tab.path ?? 'Open tab', choose: () => onSelect(tab) });
+      append({ id: tab.path ?? 'tab:' + tab.id, label: tab.name, detail: tab.path ?? 'Open tab', icon: { name: tab.name, isFolder: false }, choose: () => onSelect(tab) });
     }
   }
   for (const entry of recents) {
     if (entry.kind === 'file' && matches(query, entry.name, entry.path)) {
-      append({ id: entry.path, label: entry.name, detail: entry.path, choose: () => onRecent(entry) });
+      append({ id: entry.path, label: entry.name, detail: entry.path, icon: { name: entry.name, isFolder: false }, choose: () => onRecent(entry) });
     }
   }
   for (const entry of current?.files.entries ?? []) {
-    append({ id: entry.path, label: entry.name, detail: entry.path, choose: () => onOpen(entry) });
+    append({ id: entry.path, label: entry.name, detail: entry.path, icon: { name: entry.name, isFolder: entry.kind === 'folder' }, choose: () => onOpen(entry) });
   }
   const note = current?.error ?? (requested && !current ? 'Searching this workspace…'
     : current?.files.truncated ? 'Search results are limited. Use Open File to access other files.' : undefined);

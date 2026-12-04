@@ -88,7 +88,7 @@ export class RunConsoleStore {
     }
     // Output already arrived through the terminal stream. Retain only the run summary.
     this.publish({ phase: 'finished', result: { ...result, compileOutput: '', programOutput: '',
-      programStdout: undefined, programStderr: undefined, learning: undefined }, error: null });
+      programStdout: undefined, programStderr: undefined }, error: null });
   }
 
   fail(message: string): void {

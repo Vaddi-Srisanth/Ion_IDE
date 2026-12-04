@@ -97,7 +97,7 @@ export function Modal({ title, className = '', children, onClose, busy = false, 
 const accents: Accent[] = ['cyan', 'violet', 'lime', 'amber'];
 
 export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThemePreview, onThemeFavorite, startBrowsing, onLanguageSupport, onChange, onUpdateLaunchChange,
-  preferencesReady, updates, onInstallUpdate, onShortcutChange, onExportProfile, onBackup, onReplayIntro, onLearningContent, onClose }: {
+  preferencesReady, updates, onInstallUpdate, onShortcutChange, onExportProfile, onBackup, onReplayIntro, onClose }: {
   settings: Settings;
   activeTheme: ThemeData | null;
   onThemeChange(id: string, loaded?: ThemeData): Promise<void>;
@@ -114,7 +114,6 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
   onExportProfile(): Promise<string | null>;
   onBackup(mode: 'backup' | 'restore'): void;
   onReplayIntro(): void;
-  onLearningContent(): void;
   onClose(): void;
 }) {
   // The preview changes the workbench while the picker controls keep a stable
@@ -181,14 +180,17 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
             </button>)}
           </div>
         </div>}
-      </div>
-
-      <div className="settings-group">
-        <h3>Learning</h3>
-        <div className="setting"><div><b>Learning content</b><p>Built-in languages are ready in Learn. Import, export or manage saved content.</p></div>
-          <button className="button" type="button" data-testid="manage-learning-content" onClick={onLearningContent}>Manage Content</button>
+        <div className="setting">
+          <div><b>File icons</b><p>Icons for files and folders in the Explorer, tabs and search.</p></div>
+          <div className="segmented" role="group" aria-label="File icon theme">
+            <button type="button" className={settings.iconTheme === 'material' ? 'active' : ''}
+              aria-pressed={settings.iconTheme === 'material'} onClick={() => onChange({ iconTheme: 'material' })}>Material</button>
+            <button type="button" className={settings.iconTheme === 'minimal' ? 'active' : ''}
+              aria-pressed={settings.iconTheme === 'minimal'} onClick={() => onChange({ iconTheme: 'minimal' })}>Minimal</button>
+          </div>
         </div>
       </div>
+
       <div className="settings-group">
         <h3>Resources</h3>
         <div className="setting">
@@ -325,10 +327,6 @@ export function PreferencesDialog({ settings, activeTheme, onThemeChange, onThem
         <label className="setting">
           <span><b>Keep previous run output</b><small>Show the previous run alongside the current run.</small></span>
           <input type="checkbox" checked={settings.keepRunOutput} onChange={(event) => onChange({ keepRunOutput: event.target.checked })}/>
-        </label>
-        <label className="setting">
-          <span><b>Learning Lens</b><small>Connect C diagnostics to offline explanations and track retries in Learn.</small></span>
-          <input type="checkbox" checked={settings.learningLens} onChange={(event) => onChange({ learningLens: event.target.checked })}/>
         </label>
       </div>
       <ShortcutSettings overrides={settings.shortcuts} platform={window.ion.platform} onSave={onShortcutChange}/>

@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, truncat
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { LearningService } from '../src/main/learning'
 import { PreferenceStore } from '../src/main/preferences'
 import { exportLocalProfile } from '../src/main/profile-export'
 import { unavailableTest } from '../src/main/projects/evidence'
@@ -29,8 +28,6 @@ test('profile export reopens settings, custom theme, history and project evidenc
   const palette = await themes.create(JSON.parse(await readFile(join(themeAssets, 'dark.json'), 'utf8')))
   await preferences.remember({ path: workspace, kind: 'folder', name: 'Workspace' })
   await preferences.updateSettings({ theme: palette.id, fontSize: 19 })
-  const learning = new LearningService(join(source, 'learning.json'))
-  await learning.recordTopic('arrays', 'selected')
   const plan = planningCases[0].reviewed
   const created = await projectData.save(workspace, plan, null)
   const approved = await projectData.approve(workspace, plan.tests[0], created.revision)
@@ -43,22 +40,17 @@ test('profile export reopens settings, custom theme, history and project evidenc
     mkdir(join(source, 'practice')),
   ])
   const saved = await exportLocalProfile(source, destination, preferences)
-  assert.deepEqual((await readdir(saved)).sort(), ['ion-profile-backup.json', 'learning.json', 'preferences.json', 'projects-v1', 'themes'])
+  assert.deepEqual((await readdir(saved)).sort(), ['ion-profile-backup.json', 'preferences.json', 'projects-v1', 'themes'])
   const manifest = JSON.parse(await readFile(join(saved, 'ion-profile-backup.json'), 'utf8'))
   assert.equal(manifest.format, 'ion-local-profile')
   assert.equal(manifest.version, 1)
   assert.equal(manifest.projects, 1)
   assert.equal(manifest.themes, 1)
-  assert.equal(manifest.learning, true)
   assert.deepEqual(await new PreferenceStore(join(saved, 'preferences.json')).get(), await preferences.get())
   assert.deepEqual(await new ThemeStore(saved, themeAssets).load(palette.id), await themes.load(palette.id))
-  assert.deepEqual(await new LearningService(join(saved, 'learning.json')).getHistory(), await learning.getHistory())
   assert.deepEqual(await new ProjectRepository(join(saved, 'projects-v1')).read(workspace), evidence)
   assert.equal(await readFile(join(source, 'planning-provider-v1.json'), 'utf8'), 'sensitive-provider-data')
-  if (process.platform !== 'win32') {
-    assert.equal((await stat(saved)).mode & 0o777, 0o700)
-    assert.equal((await stat(join(saved, 'learning.json'))).mode & 0o777, 0o600)
-  }
+  if (process.platform !== 'win32') assert.equal((await stat(saved)).mode & 0o777, 0o700)
   const next = await exportLocalProfile(source, destination, preferences)
   assert.notEqual(next, saved)
   assert.equal(await readFile(join(saved, 'ion-profile-backup.json'), 'utf8').then(JSON.parse).then(value => value.version), 1)
@@ -68,24 +60,21 @@ test('failed profile exports leave no completed backup or user files overwritten
   const { source, destination, preferences } = await profileFixture(t)
   const kept = join(destination, 'existing.txt')
   await writeFile(kept, 'keep')
-  const history = join(source, 'learning.json')
-  await writeFile(history, '')
-  await truncate(history, 512 * 1024 + 1)
+  const oversized = join(source, 'projects-v1', 'a'.repeat(64) + '.json')
+  await mkdir(join(source, 'projects-v1'), { recursive: true })
+  await writeFile(oversized, '')
+  await truncate(oversized, 320 * 1024 + 1)
   await assert.rejects(exportLocalProfile(source, destination, preferences), /too large/)
   await assert.rejects(exportLocalProfile(source, source, preferences), /outside the active/)
   assert.deepEqual(await readdir(destination), ['existing.txt'])
   assert.equal(await readFile(kept, 'utf8'), 'keep')
-  assert.equal((await stat(history)).size, 512 * 1024 + 1)
+  assert.equal((await stat(oversized)).size, 320 * 1024 + 1)
 })
 
 test('profile export refuses symbolic links in profile stores', { skip: process.platform === 'win32' }, async (t) => {
   const { source, destination, preferences } = await profileFixture(t)
   const outside = join(destination, 'external-data.json')
   await writeFile(outside, 'outside the profile')
-  const learning = join(source, 'learning.json')
-  await symlink(outside, learning)
-  await assert.rejects(exportLocalProfile(source, destination, preferences), /symbolic link/)
-  await rm(learning)
   await symlink(destination, join(source, 'projects-v1'))
   await assert.rejects(exportLocalProfile(source, destination, preferences), /symbolic link/)
   assert.deepEqual(await readdir(destination), ['external-data.json'])

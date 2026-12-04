@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileLanguage, formatterFamily, languageCapabilities, runnableLanguage } from '../src/shared/languages'
-import { diagnosticPackIds } from '../src/shared/learning-packs'
-import { practiceLanguages } from '../src/shared/practice'
-import { parsePack } from '../src/main/learning/pack-format'
 import { sourceDriveSpelling, sourcePathFromUri } from '../src/shared/source-path'
 
 test('source navigation keeps native drive casing and decoded Unicode paths without broadening workspace grants', () => {
@@ -53,18 +48,7 @@ test('every advertised language extension selects its language and the named run
   }
 })
 
-test('all bundled learning, diagnostic, practice, and semantic claims match their implementations', async () => {
-  const catalog = 'src/main/learning/catalog'
-  const expectedPacks = (await readdir(catalog)).filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5)).sort()
-  const packs = languageCapabilities.flatMap(({ pack }) => pack ? [pack] : [])
-  assert.deepEqual(packs.sort(), expectedPacks)
-  for (const pack of packs) {
-    const content = parsePack(JSON.parse(await readFile(join(catalog, pack + '.json'), 'utf8')))
-    assert.equal(content.id, pack)
-    assert.ok(content.lessons.length, pack)
-  }
-  assert.deepEqual(languageCapabilities.filter(({ diagnosticLessons }) => diagnosticLessons).map(({ id }) => id).sort(), [...diagnosticPackIds].sort())
-  assert.deepEqual(languageCapabilities.filter(({ practice }) => practice).map(({ id }) => id).sort(), Object.keys(practiceLanguages).sort())
+test('semantic and suggestion claims match their implementations', () => {
   assert.deepEqual(languageCapabilities.filter(({ basicSuggestions }) => basicSuggestions).map(({ id }) => id), ['java'])
   assert.deepEqual(languageCapabilities.flatMap(({ id, semantic }) => semantic ? [[id, semantic.adapter, ...semantic.operations]] : []), [
     ['c', 'clangd', 'diagnostics', 'complete', 'signature', 'definition', 'declaration', 'references', 'hover', 'documentSymbols', 'workspaceSymbols', 'rename', 'codeActions'],
