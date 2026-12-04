@@ -3,7 +3,10 @@ import type {
   LearnBlock, LearnCatalog, LearnConcept, LearnCourse, LearnExercise, LearnExerciseResult, LearnProgress, LearnSample,
 } from '../../shared/learn';
 import { emptyLearnProgress } from '../../shared/learn';
+import type { Settings } from '../../shared/contracts';
+import type { ThemeData } from '../../shared/themes';
 import MarkdownPreview from '../markdown/MarkdownPreview';
+import LearnCodeEditor from './LearnCodeEditor';
 import { Icon } from '../icons';
 import './learn.css';
 
@@ -19,10 +22,13 @@ function findConcept(course: LearnCourse, conceptId: string): Located | undefine
   return undefined;
 }
 
-export function LearnWorkspace({ bridge, onClose, onAskTutor }: {
+export function LearnWorkspace({ bridge, onClose, onAskTutor, settings, activeTheme, accentColor }: {
   bridge: Bridge;
   onClose(): void;
   onAskTutor?(context: { kind: 'concept'; label: string; text: string }): void;
+  settings: Settings;
+  activeTheme: ThemeData | null;
+  accentColor?: string;
 }) {
   const [catalog, setCatalog] = useState<LearnCatalog | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
@@ -133,6 +139,7 @@ export function LearnWorkspace({ bridge, onClose, onAskTutor }: {
             ? <p className="learn-note">This concept is reading-only. Use the concept check on the right to test your understanding.</p>
             : located.concept.exercises.map((exercise) => (
               <ExercisePanel key={exercise.id} exercise={exercise} bridge={bridge}
+                settings={settings} activeTheme={activeTheme} accentColor={accentColor}
                 onOutcome={(passed) => void bridge.recordExercise(exercise.id, passed ? 'passed' : 'attempted').then(setProgress)}/>
             ))}
         </div>
@@ -189,28 +196,37 @@ function LearnImage({ asset, alt, bridge }: { asset: string; alt: string; bridge
   return src ? <img className="learn-diagram" src={src} alt={alt}/> : <div className="learn-diagram-pending" aria-label={alt}/>;
 }
 
-function ExercisePanel({ exercise, bridge, onOutcome }: { exercise: LearnExercise; bridge: Bridge; onOutcome(passed: boolean): void }) {
+function ExercisePanel({ exercise, bridge, onOutcome, settings, activeTheme, accentColor }: {
+  exercise: LearnExercise; bridge: Bridge; onOutcome(passed: boolean): void;
+  settings: Settings; activeTheme: ThemeData | null; accentColor?: string;
+}) {
   const [code, setCode] = useState(exercise.starter);
   const [result, setResult] = useState<LearnExerciseResult | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const runningRef = useRef(false);
+  const codeRef = useRef(code);
+  codeRef.current = code;
 
-  const run = async () => {
+  const run = useCallback(async () => {
+    if (runningRef.current) return;
+    runningRef.current = true;
     setRunning(true); setError(null);
     try {
-      const outcome = await bridge.runExercise(exercise.id, exercise.language, code, exercise.samples as LearnSample[]);
+      const outcome = await bridge.runExercise(exercise.id, exercise.language, codeRef.current, exercise.samples as LearnSample[]);
       setResult(outcome); onOutcome(outcome.passed);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not run the exercise.'); }
-    finally { setRunning(false); }
-  };
+    finally { runningRef.current = false; setRunning(false); }
+  }, [bridge, exercise, onOutcome]);
 
   return <article className="learn-exercise">
     <h3>{exercise.title}</h3>
     <p className="learn-exercise-prompt">{exercise.prompt}</p>
-    <textarea className="learn-editor" spellCheck={false} value={code} aria-label={`Solution for ${exercise.title}`}
-      onChange={(event) => setCode(event.target.value)}/>
+    <LearnCodeEditor value={code} language={exercise.language} label={`Solution for ${exercise.title}`}
+      settings={settings} activeTheme={activeTheme} accentColor={accentColor}
+      onChange={setCode} onRun={() => void run()}/>
     <div className="learn-exercise-actions">
-      <button className="button primary" type="button" disabled={running} onClick={() => void run()}>{running ? 'Running…' : 'Run'}</button>
+      <button className="button primary" type="button" disabled={running} onClick={() => void run()}>{running ? 'Running…' : 'Run ⌘↵'}</button>
       <button className="button subtle" type="button" disabled={running} onClick={() => { setCode(exercise.starter); setResult(null); setError(null); }}>Reset</button>
       {result && <span className={'learn-verdict ' + (result.passed ? 'pass' : 'fail')}>{result.passed ? 'All samples passed ✓' : 'Some samples failed'}</span>}
     </div>

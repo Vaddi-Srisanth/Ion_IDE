@@ -1751,7 +1751,8 @@ export function App() {
     const module = panelContent.module;
     switch (module.mode) {
       case 'learn': return <module.Component bridge={bridge.learn} onClose={() => setAuxiliaryVisible(false)}
-        onAskTutor={(context: ChatContextRef) => { setChatSeed(context); setChatOpen(true); }}/>;
+        onAskTutor={(context: ChatContextRef) => { setChatSeed(context); setChatOpen(true); }}
+        settings={settings} activeTheme={displayTheme} accentColor={appearance.accentColor}/>;
       case 'projects': return <module.Component onExplain={(action: ExplanationAction, project: NonNullable<ExplanationRequest['project']>) => void openExplanation({ purpose: 'project-lens', action, project,
         question: action === 'health' ? 'Identify evidence-based potential issues and suggestions. Clearly state uncertainty; do not claim a verified vulnerability or score.'
           : action === 'teach-project' ? 'Give a beginner reading path with validated citations and concept-checking questions.'
