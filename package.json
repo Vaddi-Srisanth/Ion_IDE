@@ -32,6 +32,7 @@
     "test:profile-export": "node scripts/test-profile-export.mjs",
     "test:large-editor": "node scripts/test-large-editor.mjs",
     "test:markdown": "node scripts/test-markdown-preview.mjs",
+    "test:upgrade": "node scripts/test-upgrade-migration.mjs",
     "test:starters": "node scripts/test-starter-code.mjs",
     "test:notebooks": "node scripts/test-notebook.mjs --edit",
     "test:notebook-trust": "node scripts/test-notebook-trust.mjs",
