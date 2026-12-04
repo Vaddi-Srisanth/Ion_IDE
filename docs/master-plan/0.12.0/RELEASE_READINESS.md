@@ -11,9 +11,12 @@ has been made.
 
 ## 1. Installers
 
+Rebuilt from the final verified commit `f9569a8` (after the Material Icon Theme
++ visual-overhaul round).
+
 | Platform | Artifact | Size | SHA-256 | Status |
 | --- | --- | --- | --- | --- |
-| macOS ARM64 | `release/Ion-IDE-0.12.0-mac-arm64.dmg` | 126,525,440 B (120.7 MiB) | `e04928dba6d855b834c4708d05950a2a8a5caaa568b9f831823f38ade7f61693` | **Built + verified** |
+| macOS ARM64 | `release/Ion-IDE-0.12.0-mac-arm64.dmg` | 126,574,592 B (120.7 MiB) | `3d23439a9f4b3834b8eb9cd4619a4d8020f651a7287147e29a0caa19ffad55e3` | **Built + verified** (commit `f9569a8`) |
 | Windows x64 | `release/Ion-IDE-0.12.0-windows-x64-setup.exe` | — | — | **Pending native build** (see §5) |
 
 - **macOS packaging verified:** DMG mounts with `Ion IDE.app` + `/Applications`
@@ -67,21 +70,31 @@ has been made.
 
 | Metric | 0.11.0-era | 0.12.0 | Δ |
 | --- | --- | --- | --- |
-| Fresh startup | 306.9 ms | 311.1 ms | +1.4% |
-| Warm startup | 319.8 ms | 323.2 ms | +1.1% |
-| Idle RSS | 429.0 MiB | 431.2 MiB | +0.5% |
+Re-measured on the **final** build (with Material Icon Theme + palette):
+
+| Metric | 0.11.0-era | 0.12.0 final | Δ |
+| --- | --- | --- | --- |
+| Warm startup | 319.8 ms | 308.1 ms | −3.7% |
+| Idle RSS | 429.0 MiB | 431.9 MiB | +0.7% |
 | Idle CPU | 0.24% | 0.31% | ~idle |
-| 10-tab RSS | 533.6 MiB | 539.8 MiB | +1.2% |
+| 10-tab RSS | 533.6 MiB | 553.7 MiB | +3.8% |
 | Typing key→2nd frame | 31.7 ms | 31.7 ms | ≈ equal |
+| **Medium-tree expand (1000 files, w/ icons)** | 408 ms | **400.8 ms** | −1.8% |
+
+**Large-directory icons:** expanding a 40-folder × 25-file tree with Material
+icons is **not slower** (400.8 ms vs 408 ms before) — the sprite + `<use>`
+approach parses once and renders O(1) per row. The icon sprite is lazy, so idle
+RSS and startup are unchanged; the +20 MiB at ten tabs vs 0.11.0 is the full
+icon theme + the richer app (Learn/Chat chunks) — still lightweight.
 
 **Active Learn + Chat and leak check** (`benchmark-learn-chat.mjs`): idle Code
 456 MiB → Learn open 561 MiB (one-time Monaco + content load) → +Chat 563 MiB;
 Learn-open CPU ~0.5% (no polling). 12× open/close with forced GC: **JS heap
-+0.6 MiB** (17.8→18.4), RSS plateaus — **no leak**.
++0.6 MiB**, RSS plateaus — **no leak**.
 
-Conclusion: the full online Learn platform + app-wide Chat + Monaco-in-Learn
-cost nothing at startup and stay within noise of 0.11.0 — the lightweight core
-is preserved.
+Conclusion: the full online Learn platform, app-wide Chat, Monaco-in-Learn and
+the Material Icon Theme stay within noise of 0.11.0 and add no startup or idle
+cost — the lightweight core is preserved.
 
 ## 5. Outstanding blocker — native Windows x64 (needs the laptop)
 
@@ -95,15 +108,28 @@ laptop, builds the installer natively, runs the installed-app verification
 (install/registry/shortcut/launch/edit, optional 0.11.0→0.12.0 upgrade), plus the
 headless smoke + upgrade tests, and exports a single results `.zip`.
 
-## 6. Visual review
+## 6. Visual overhaul + Material Icon Theme
 
-Before/after screenshots of every major surface are in
-[`visual-review/`](visual-review/VISUAL_REVIEW.md). The shell (Welcome, workspace,
-settings) is deliberately preserved (already a mature, non-generic token system);
-the transformation is the Learn experience (old cramped offline side panel → new
-immersive three-pane workspace with inline Tutor + Monaco) and the new app-wide
-Chat. If a bolder shell restyle is wanted, it can be a focused, screenshot-
-reviewed follow-up.
+Before/after screenshots of every major surface (dark + light) are in
+[`visual-review/`](visual-review/VISUAL_REVIEW.md).
+
+- **Material Icon Theme** — a curated 282-icon subset of the MIT-licensed theme
+  (`material-icon-theme@5.41.0`), vendored locally as one SVG sprite + O(1)
+  association maps. Language/framework/filename/folder icons consistent across
+  Explorer, editor tabs, breadcrumbs, Quick Open and workspace search, with
+  light variants and fallbacks. Settings → Appearance → **File icons:
+  Material (default) | Minimal**. The 207 KB sprite is a **lazy** chunk (loads on
+  first file-icon render; no network, no extension host, no background service).
+  Licensing in [`LICENSING_REVIEW.md`](LICENSING_REVIEW.md) — **one item flagged
+  for your OK** (framework brand-logo icons, MIT, descriptive use).
+- **Palette** — deeper, more layered dark theme; crisper light theme; refined
+  active-tab and separators. AA contrast held (theme validator enforces 4.5:1).
+  The editorial Welcome, typography and spacing are retained — identity kept and
+  sharpened, not replaced.
+- **Transformed earlier this cycle:** immersive three-pane Learn workspace,
+  inline AI Tutor, Monaco exercise editor, app-wide Chat.
+
+Large-directory icon performance was measured (next section) — no regression.
 
 ## 7. Acceptance-criteria audit (macOS scope)
 

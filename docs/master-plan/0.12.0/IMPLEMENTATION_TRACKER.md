@@ -20,6 +20,10 @@ Updated continuously. Status legend: ✅ done+verified · 🔶 in progress · �
 
 | Commit | Date | Summary | Verification |
 | --- | --- | --- | --- |
+| mac DMG v2 | 2026-12-05 | `release/Ion-IDE-0.12.0-mac-arm64.dmg` rebuilt from `f9569a8` | SHA-256 `3d23439a…55e3`; version 0.12.0; adhoc-signed |
+| `f9569a8` | 2026-12-05 | Palette AA-contrast fix + synced built-in swatches | unit 578/0; theme 3/3 |
+| `2e7bf98` | 2026-12-05 | Premium palette depth refinement (dark + light) | visual verify dark+light; smoke 10/10 |
+| `1e414fe` | 2026-12-05 | **Material Icon Theme** (MIT) — sprite + associations, Explorer/tabs/breadcrumb/QuickOpen/search, Material/Minimal setting | unit 578/0; smoke 10/10; large-dir expand 401 ms |
 | `015d67f` (content) | 2026-12-04 | Content CC BY-SA 4.0 LICENSE; re-sign (7 files) | signature valid; digests match |
 | `24e1ac7` | 2026-12-04 | Chat in command palette + content attribution in UI | typecheck+build; unit 578/0 |
 | `803e14d` | 2026-12-04 | Windows verification package (`verify-ion-windows.ps1`) | reviewed; runs on Windows |
