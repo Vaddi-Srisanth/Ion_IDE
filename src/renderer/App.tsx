@@ -9,6 +9,7 @@ import { isWithin, sourceControlPathKey } from './paths';
 import { Welcome } from './Welcome';
 import { Onboarding } from './onboarding/Onboarding';
 import type { CompilerProblem } from '../shared/diagnostics';
+import type { ChatContextRef } from '../shared/chat';
 import type { ProblemMarker, ProblemRow } from './Problems';
 import type { ThemeData } from '../shared/themes';
 import { documentFormat } from '../shared/viewers';
@@ -76,6 +77,7 @@ const WorkspaceSearch = lazy(() => import('./WorkspaceSearch'));
 const LanguageSupport = lazy(() => import('./LanguageSupport'));
 const BackupDialog = lazy(async () => ({ default: (await import('./backup/BackupDialog')).BackupDialog }));
 const ExplanationDialog = lazy(async () => ({ default: (await import('./explanations/ExplanationDialog')).ExplanationDialog }));
+const ChatPanel = lazy(async () => ({ default: (await import('./chat/ChatPanel')).ChatPanel }));
 const ReviewRecommendations = lazy(async () => ({ default: (await import('./projects/ReviewRecommendations')).ReviewRecommendations }));
 const SourceControlPanel = lazy(() => import('./source-control/SourceControlPanel'));
 const SourceControlDiffView = lazy(() => import('./source-control/SourceControlDiffView'));
@@ -265,6 +267,8 @@ export function App() {
 
   const [treeRevision, setTreeRevision] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatSeed, setChatSeed] = useState<ChatContextRef | null>(null);
   const explanationOpening = useRef(false);
   const explanationMode = useRef(mode);
   explanationMode.current = mode;
@@ -1746,7 +1750,8 @@ export function App() {
     }
     const module = panelContent.module;
     switch (module.mode) {
-      case 'learn': return <module.Component bridge={bridge.learn} onClose={() => setAuxiliaryVisible(false)}/>;
+      case 'learn': return <module.Component bridge={bridge.learn} onClose={() => setAuxiliaryVisible(false)}
+        onAskTutor={(context: ChatContextRef) => { setChatSeed(context); setChatOpen(true); }}/>;
       case 'projects': return <module.Component onExplain={(action: ExplanationAction, project: NonNullable<ExplanationRequest['project']>) => void openExplanation({ purpose: 'project-lens', action, project,
         question: action === 'health' ? 'Identify evidence-based potential issues and suggestions. Clearly state uncertainty; do not claim a verified vulnerability or score.'
           : action === 'teach-project' ? 'Give a beginner reading path with validated citations and concept-checking questions.'
@@ -1866,6 +1871,12 @@ export function App() {
   const selectedDebugFrame = debugState.frames.find((frame) => frame.selected) ?? debugState.frames[0];
   const debugStopped = debugState.phase === 'paused' && selectedDebugFrame?.path && selectedDebugFrame.line
     ? { path: selectedDebugFrame.path, line: selectedDebugFrame.line } : undefined;
+  const availableChatContext = (): { kind: 'selection'; label: string; text: string; language: string }[] => {
+    const selection = editor.current?.selectedText();
+    if (selection && active) return [{ kind: 'selection', label: `${active.name} (selection)`, text: selection, language: fileLanguage(active.name).id }];
+    return [];
+  };
+
   return (
     <div className="app-shell" style={appearance.style} data-theme={appearance.kind} data-theme-id={displayTheme?.id}
       data-resource-profile={settings.resourceProfile} data-platform={bridge.platform}>
@@ -1917,6 +1928,8 @@ export function App() {
               disabled={resumingSession} onClick={() => void resumeSession()}><Icon name="code" size={15}/> {resumingSession ? 'Resuming…' : 'Resume Session'}</button>}
           <button className="icon-button" title={hint('command-palette', 'Command Palette')} aria-label="Command Palette" data-testid="command-palette"
             onClick={() => setDialog({ kind: 'commands' })}><Icon name="keyboard" size={17}/></button>
+          <button className="icon-button" title="Ion Chat" aria-label="Ion Chat" data-testid="toggle-chat" aria-pressed={chatOpen}
+            onClick={() => setChatOpen((open) => !open)}><Icon name="bolt" size={17}/></button>
           <button className="icon-button" title={hint('settings', 'Preferences')} aria-label="Preferences" data-testid="settings"
             onClick={() => setDialog({ kind: 'settings' })}><Icon name="settings" size={17}/></button>
         </div>
@@ -2148,6 +2161,12 @@ export function App() {
       {dialog?.kind === 'reload' && <ConfirmDialog title="Reload from disk"
         message={dialog.dirty ? `Reload ${dialog.name} from disk and discard your unsaved changes?` : `Reload ${dialog.name} from disk?`} action="Reload"
         onConfirm={async () => { if (await documents.reload(dialog.id)) setDialog(null); }} onClose={() => setDialog(null)}/>}
+      {chatOpen && <Suspense fallback={null}>
+        <div className="chat-drawer">
+          <ChatPanel bridge={bridge.chat} availableContext={availableChatContext} seedContext={chatSeed}
+            onClose={() => setChatOpen(false)} onConfigureProvider={() => { setChatOpen(false); setDialog({ kind: 'settings' }); }}/>
+        </div>
+      </Suspense>}
     </div>
   );
 }

@@ -19,7 +19,11 @@ function findConcept(course: LearnCourse, conceptId: string): Located | undefine
   return undefined;
 }
 
-export function LearnWorkspace({ bridge, onClose }: { bridge: Bridge; onClose(): void }) {
+export function LearnWorkspace({ bridge, onClose, onAskTutor }: {
+  bridge: Bridge;
+  onClose(): void;
+  onAskTutor?(context: { kind: 'concept'; label: string; text: string }): void;
+}) {
   const [catalog, setCatalog] = useState<LearnCatalog | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
   const [course, setCourse] = useState<LearnCourse | null>(null);
@@ -103,7 +107,10 @@ export function LearnWorkspace({ bridge, onClose }: { bridge: Bridge; onClose():
         <div className="learn-pane-head"><h2>Tutor</h2></div>
         <div className="learn-pane-body">
           <p className="learn-tutor-intro">Ask Ion's AI Tutor about <strong>{located.concept.title}</strong> — explanations, hints, and reasoning about your own code.</p>
-          <p className="learn-tutor-soon">Chat Tutor arrives with Ion Chat. Meanwhile, work through the concept and exercises on the right.</p>
+          {onAskTutor && <button className="button primary" type="button" onClick={() => onAskTutor({
+            kind: 'concept', label: located.concept.title,
+            text: ('Concept: ' + located.concept.title + '\n\n' + located.concept.blocks.filter((b) => b.kind === 'prose').map((b) => (b as { markdown: string }).markdown).join('\n\n')).slice(0, 4000),
+          })}>Ask the Tutor about this concept</button>}
           <div className="learn-progress-controls">
             <button className="button" type="button" aria-pressed={completed}
               onClick={() => void bridge.recordConcept(located.concept.id, !completed).then(setProgress)}>
